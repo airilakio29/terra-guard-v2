@@ -46,7 +46,7 @@ export const BottomNav: React.FC = () => {
         <span>{t.navMap}</span>
       </button>
 
-      {/* 3. CENTER HERO BUTTON: SOS & Kit (Red, Tactile Elevated in Middle) */}
+      {/* 3. CENTER HERO BUTTON: SOS (Clean Elevated Crimson Circle) */}
       <button
         type="button"
         className={`nav-tab-btn nav-tab-btn--sos-center ${activeTab === 'sos' ? 'active' : ''}`}
@@ -54,9 +54,9 @@ export const BottomNav: React.FC = () => {
         aria-current={activeTab === 'sos' ? 'page' : undefined}
       >
         <div className="nav-tab-icon nav-tab-icon--sos">
-          <PhoneCall size={20} />
+          <PhoneCall size={18} />
         </div>
-        <span>{t.navSos}</span>
+        <span>SOS</span>
       </button>
 
       {/* 4. Safety AI */}

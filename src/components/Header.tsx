@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, LogOut } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { Logo } from './Logo';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -16,7 +16,7 @@ export const Header: React.FC = () => {
     displayName,
     setActiveTab
   } = useApp();
-  const { logout } = useAuth();
+  const { isGuest } = useAuth();
 
   return (
     <header className="top-bar">
@@ -30,22 +30,25 @@ export const Header: React.FC = () => {
 
       <div className="top-bar__actions">
         <button
-          className="lang-btn"
+          type="button"
+          className="header-icon-btn"
           onClick={toggleSound}
           title={soundEnabled ? t.soundOn : t.soundOff}
-          style={{ padding: '6px' }}
+          aria-label={soundEnabled ? t.soundOn : t.soundOff}
         >
           {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} color="var(--text-muted)" />}
         </button>
 
-        <div className="lang-toggle">
+        <div className="lang-toggle" role="group" aria-label="Language Switcher">
           <button
+            type="button"
             className={`lang-btn ${language === 'en' ? 'active' : ''}`}
             onClick={() => setLanguage('en')}
           >
             EN
           </button>
           <button
+            type="button"
             className={`lang-btn ${language === 'bm' ? 'active' : ''}`}
             onClick={() => setLanguage('bm')}
           >
@@ -54,22 +57,17 @@ export const Header: React.FC = () => {
         </div>
 
         <button
+          type="button"
           className="top-bar-avatar-btn"
           onClick={() => setActiveTab('settings')}
           title={t.settingsTitle}
           aria-label={t.settingsTitle}
         >
-          <AvatarDisplay avatarUrl={avatarUrl} name={displayName} size={28} />
-        </button>
-
-        <button
-          className="lang-btn"
-          onClick={() => void logout()}
-          title="Log Out"
-          style={{ padding: '6px', marginLeft: '4px' }}
-          aria-label="Log Out"
-        >
-          <LogOut size={16} color="var(--danger-accent)" />
+          <AvatarDisplay
+            avatarUrl={avatarUrl}
+            name={isGuest && (!displayName || displayName === 'Guest User' || displayName === 'Pengguna Tetamu') ? 'TG' : displayName}
+            size={32}
+          />
         </button>
       </div>
     </header>

@@ -281,33 +281,74 @@ export const PRESET_AVATARS: PresetAvatarItem[] = [
   { id: 'preset:sun', nameEn: 'Radiant Sun', nameBm: 'Suria Ceria', category: 'nature', Component: SunAvatar },
 ];
 
-export const DEFAULT_AVATAR_ID = 'preset:shield';
+export const DEFAULT_AVATAR_ID = 'initials:TG';
 
 // ─── Universal Avatar Display Helper ──────────────────────────────────────────
+
+function getInitials(name: string): string {
+  const clean = name.trim();
+  if (!clean) return 'TG';
+  if (clean === 'Guest User' || clean === 'Pengguna Tetamu' || clean === 'Emergency Guest Civilian' || clean === 'TG') {
+    return 'TG';
+  }
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
 
 export const AvatarDisplay: React.FC<{
   avatarUrl?: string | null;
   name?: string;
   size?: number;
   className?: string;
-}> = ({ avatarUrl, name = 'Civilian', size = 56, className = '' }) => {
+}> = ({ avatarUrl, name = 'Guest User', size = 56, className = '' }) => {
   const currentAvatar = avatarUrl || DEFAULT_AVATAR_ID;
 
-  // 1. Preset SVG Avatar
+  // 1. Clean Circular User Initials Badge (Default for serious safety tool tone)
+  if (!currentAvatar || currentAvatar.startsWith('initials:') || currentAvatar === 'preset:bear') {
+    const badgeText = currentAvatar.startsWith('initials:') && (!name || name === 'Guest User' || name === 'Pengguna Tetamu')
+      ? currentAvatar.replace('initials:', '') || 'TG'
+      : getInitials(name);
+    return (
+      <div
+        className={`avatar-frame avatar-initials-badge ${className}`}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: '9999px',
+          background: 'var(--avatar-indigo-700)',
+          color: 'var(--text-inverse)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontWeight: 700,
+          fontSize: Math.max(11, Math.round(size * 0.38)),
+          letterSpacing: '0.02em',
+          flexShrink: 0,
+        }}
+      >
+        {badgeText}
+      </div>
+    );
+  }
+
+  // 2. Preset SVG Avatar (when explicitly chosen in Settings)
   if (currentAvatar.startsWith('preset:')) {
-    const matched = PRESET_AVATARS.find(p => p.id === currentAvatar) || PRESET_AVATARS[9]; // default shield
+    const matched = PRESET_AVATARS.find(p => p.id === currentAvatar) || PRESET_AVATARS[9];
     const SvgComp = matched.Component;
     return (
       <div 
         className={`avatar-frame ${className}`} 
-        style={{ width: size, height: size, borderRadius: 'var(--radius-xs)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: size, height: size, borderRadius: '9999px', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
       >
         <SvgComp size={size} />
       </div>
     );
   }
 
-  // 2. Custom Image (Storage URL or Data URL)
+  // 3. Custom Image (Storage URL or Data URL)
   if (currentAvatar.startsWith('http') || currentAvatar.startsWith('data:')) {
     return (
       <img
@@ -317,33 +358,36 @@ export const AvatarDisplay: React.FC<{
         style={{
           width: size,
           height: size,
-          borderRadius: 'var(--radius-xs)',
+          borderRadius: '9999px',
           objectFit: 'cover',
           display: 'block',
+          flexShrink: 0,
         }}
       />
     );
   }
 
-  // 3. Fallback Initial
-  const initial = name ? name.charAt(0).toUpperCase() : 'C';
+  // 4. Fallback Initials Badge
+  const initials = getInitials(name);
   return (
     <div
-      className={`avatar-frame ${className}`}
+      className={`avatar-frame avatar-initials-badge ${className}`}
       style={{
         width: size,
         height: size,
-        borderRadius: 'var(--radius-xs)',
-        background: 'linear-gradient(135deg, var(--brand-primary), var(--brand-hover))',
+        borderRadius: '9999px',
+        background: 'var(--avatar-indigo-700)',
         color: 'var(--text-inverse)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontWeight: 700,
-        fontSize: Math.round(size * 0.42),
+        fontSize: Math.max(11, Math.round(size * 0.38)),
+        letterSpacing: '0.02em',
+        flexShrink: 0,
       }}
     >
-      {initial}
+      {initials}
     </div>
   );
 };
