@@ -411,9 +411,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUserProfile({
       uid: 'guest-' + Date.now(),
       email: 'guest@terraguard.local',
-      fullName: 'Emergency Guest Civilian',
+      fullName: 'Guest User',
       phoneNumber: 'N/A',
-      homeAddress: 'Local Area',
+      homeAddress: 'Ipoh, Perak',
       hazardVulnerability: 'none',
       medicalNotes: '',
       role: 'citizen',

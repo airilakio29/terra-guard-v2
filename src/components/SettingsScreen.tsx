@@ -108,7 +108,7 @@ export const SettingsScreen: React.FC = () => {
           <div>
             <h1 className="screen-header__title">{t.settingsTitle}</h1>
             <p className="screen-header__subtitle">
-              {language === 'bm' ? 'Sesuaikan profil, avatar, dan gaya paparan awam anda' : 'Manage your civilian profile, avatar, and visual display'}
+              {language === 'bm' ? 'Sesuaikan profil pengguna, avatar, dan paparan anda' : 'Manage your user profile, avatar, and visual display'}
             </p>
           </div>
         </div>
@@ -122,7 +122,7 @@ export const SettingsScreen: React.FC = () => {
         </div>
       )}
 
-      {/* ─── 1. Civilian Profile Card ────────────────────────────────────────── */}
+      {/* ─── 1. User Profile Card ────────────────────────────────────────── */}
       <div className="card settings-card">
         <div className="settings-card__header">
           <div className="settings-card__title-group">
@@ -130,13 +130,13 @@ export const SettingsScreen: React.FC = () => {
             <h2 className="settings-card__title">{t.profileSection}</h2>
           </div>
           {isGuest ? (
-            <span className="badge badge--advisory">Guest Mode</span>
+            <span className="badge badge--advisory">{language === 'bm' ? 'Mod Tetamu' : 'Guest Mode'}</span>
           ) : (
-            <span className="badge badge--safe">Verified Civilian</span>
+            <span className="badge badge--safe">{language === 'bm' ? 'Pengguna Disahkan' : 'Verified User'}</span>
           )}
         </div>
 
-        {/* Guest Warning / Upgrade Callout */}
+        {/* Soft-Tinted Guest Banner (No Double Borders) */}
         {isGuest && (
           <div className="guest-upgrade-banner">
             <div className="guest-upgrade-banner__icon">
@@ -161,7 +161,7 @@ export const SettingsScreen: React.FC = () => {
         <div className="profile-hero">
           <div className="profile-hero__avatar-col">
             <div className="profile-hero__avatar-wrapper">
-              <AvatarDisplay avatarUrl={avatarUrl} name={displayName} size={80} />
+              <AvatarDisplay avatarUrl={avatarUrl} name={displayName} size={76} />
               <button 
                 type="button"
                 className="profile-hero__avatar-edit-badge"
@@ -186,7 +186,7 @@ export const SettingsScreen: React.FC = () => {
                     maxLength={32}
                     onChange={(e) => setNameInput(e.target.value)}
                     className="profile-field__input"
-                    placeholder="Enter civilian name"
+                    placeholder="Enter display name"
                     autoFocus
                   />
                   <button 
@@ -236,17 +236,19 @@ export const SettingsScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Sign Out Action Button */}
-        <div className="profile-actions-bar">
-          <button 
-            type="button" 
-            className="btn-signout"
-            onClick={() => void logout()}
-          >
-            <LogOut size={16} style={{ marginRight: '6px' }} />
-            {t.signOutBtn}
-          </button>
-        </div>
+        {/* Sign Out Action Button — Hidden when user is in Guest Mode */}
+        {!isGuest && (
+          <div className="profile-actions-bar">
+            <button 
+              type="button" 
+              className="btn-signout"
+              onClick={() => void logout()}
+            >
+              <LogOut size={16} style={{ marginRight: '6px' }} />
+              {t.signOutBtn}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ─── 2. Avatar Customization Area ────────────────────────────────────── */}
@@ -403,38 +405,29 @@ export const SettingsScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Theme Info */}
-                <div className="theme-card__content">
-                  <div className="theme-card__name-row">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="theme-card__name">
-                        {language === 'bm' ? theme.nameBm : theme.nameEn}
-                      </span>
-                      <span className={`theme-mode-pill ${theme.mode}`}>
-                        {theme.mode === 'dark' ? 'Dark' : 'Light'}
-                      </span>
+                  {/* Theme Info */}
+                  <div className="theme-card__content">
+                    <div className="theme-card__name-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span className="theme-card__name">
+                          {language === 'bm' ? theme.nameBm : theme.nameEn}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <span className="badge badge--safe" style={{ fontSize: '11px', padding: '2px 8px' }}>
+                          {t.activeThemeBadge}
+                        </span>
+                      )}
                     </div>
-                    {isSelected && (
-                      <span className="badge badge--safe" style={{ fontSize: '11px', padding: '2px 8px' }}>
-                        {t.activeThemeBadge}
-                      </span>
-                    )}
-                  </div>
 
-                  <p className="theme-card__desc">
-                    {language === 'bm' ? theme.descriptionBm : theme.descriptionEn}
-                  </p>
-
-                  <div className="theme-card__effect-tag">
-                    {theme.floatingEffect.type === 'droplets' && (language === 'bm' ? '💧 Titisan Air & Suar' : '💧 Droplets & Beacon')}
-                    {theme.floatingEffect.type === 'rain-clouds' && (language === 'bm' ? '🌧️ Hujan Rintik & Awan' : '🌧️ Rain Streaks & Clouds')}
-                    {theme.floatingEffect.type === 'golden-leaves' && (language === 'bm' ? '🍃 Titik Emas & Dedaun' : '🍃 Golden Dots & Soft Leaves')}
+                    <p className="theme-card__desc">
+                      {language === 'bm' ? theme.descriptionBm : theme.descriptionEn}
+                    </p>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
 
         {/* Visual Preference Toggles */}
         <div className="appearance-toggles-group">
@@ -542,25 +535,24 @@ export const SettingsScreen: React.FC = () => {
         {/* Official Application Card with Central Logo */}
         <div 
           style={{
-            marginTop: '16px',
+            marginTop: '12px',
             padding: '16px',
-            borderRadius: 'var(--radius-none)',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            background: 'var(--bg-subtle)',
             display: 'flex',
             alignItems: 'center',
             gap: '14px'
           }}
         >
-          <Logo size={48} variant="badge" />
+          <Logo size={44} variant="badge" />
           <div>
             <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-primary)' }}>
-              Terra Guard V2
+              Terra Guard
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
               {language === 'bm'
-                ? 'Edisi Rasmi Hackathon Sime Darby • Teman Bencana Awam'
-                : 'Sime Darby Hackathon Edition • Citizen Disaster Companion'}
+                ? 'Teman Keselamatan Bencana Awam • Malaysia'
+                : 'Citizen Disaster Companion • Malaysia'}
             </div>
           </div>
         </div>
