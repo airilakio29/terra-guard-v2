@@ -1,5 +1,5 @@
 /**
- * Terra Guard V2 — Theme Registry & Design System Tokens
+ * Terra Guard — Theme Registry & Design System Tokens
  *
  * CRITICAL CIVIC SAFETY RULE:
  * The emergency status semantic colors (All Clear safe green, Advisory amber,
@@ -28,7 +28,7 @@ export type BackgroundEffectId = 'subtle-grid' | 'none' | 'mesh' | 'dots';
 export type FloatingEffectType =
   | 'droplets'         // 1. Terra Classic
   | 'rain-clouds'      // 2. Monsoon Slate
-  | 'golden-leaves';   // 3. Sime Darby
+  | 'golden-leaves';   // 3. Civic Slate
 
 export interface FloatingEffectConfig {
   type: FloatingEffectType;
@@ -67,37 +67,37 @@ export const THEME_REGISTRY: ThemeConfig[] = [
     nameEn: 'Terra Classic',
     nameBm: 'Terra Klasik',
     mode: 'light',
-    descriptionEn: 'High contrast daylight palette with floating moisture droplets and glowing civilian safety beacons.',
-    descriptionBm: 'Palet siang berkontras tinggi dengan titisan air terapung dan suar keselamatan awam berseri.',
+    descriptionEn: 'Calm high-contrast neutral palette where color is strictly semantic for emergency clarity.',
+    descriptionBm: 'Palet neutral berkontras tinggi yang tenang dengan warna semantik khusus untuk kejelasan kecemasan.',
     preview: {
       bgCanvas: '#F8FAFC',
       bgSurface: '#FFFFFF',
       brandPrimary: '#0284C7',
       textPrimary: '#0F172A',
       borderSubtle: '#E2E8F0',
-      accentColor: '#10B981',
+      accentColor: '#059669',
     },
     colors: {
       '--bg-canvas': '#F8FAFC',
       '--bg-surface': '#FFFFFF',
-      '--bg-subtle': '#F1F5F9',
+      '--bg-subtle': '#F8FAFC',
       '--border-subtle': '#E2E8F0',
       '--border-strong': '#CBD5E1',
       '--text-primary': '#0F172A',
-      '--text-secondary': '#1E293B',
-      '--text-muted': '#475569',
+      '--text-secondary': '#475569',
+      '--text-muted': '#64748B',
       '--brand-primary': '#0284C7',
       '--brand-hover': '#0369A1',
       '--brand-surface': '#F0F9FF',
       '--brand-border': '#BAE6FD',
     },
-    backgroundEffectId: 'subtle-grid',
+    backgroundEffectId: 'none',
     floatingEffect: {
       type: 'droplets',
       direction: 'drift',
-      speed: 0.9,
-      opacity: 0.28,
-      colors: ['#0284C7', '#10B981', '#38BDF8', '#34D399'],
+      speed: 0.8,
+      opacity: 0.16,
+      colors: ['#0284C7', '#059669', '#38BDF8', '#94A3B8'],
     },
   },
 
@@ -107,8 +107,8 @@ export const THEME_REGISTRY: ThemeConfig[] = [
     nameEn: 'Monsoon Slate',
     nameBm: 'Tengkujuh Monsun',
     mode: 'dark',
-    descriptionEn: 'Tactical stormy weather palette with gentle translucent rain streaks and drifting mist clouds.',
-    descriptionBm: 'Palet cuaca ribut taktikal dengan titisan hujan telus tenang dan kabus berarak santai.',
+    descriptionEn: 'Low-glare night mode palette designed for power outages and nighttime evacuations.',
+    descriptionBm: 'Palet malam rendah silau yang direka khas ketika gangguan bekalan elektrik dan pemindahan malam.',
     preview: {
       bgCanvas: '#0D1117',
       bgSurface: '#161B22',
@@ -124,8 +124,8 @@ export const THEME_REGISTRY: ThemeConfig[] = [
       '--border-subtle': '#30363D',
       '--border-strong': '#484F58',
       '--text-primary': '#FFFFFF',
-      '--text-secondary': '#F0F6FC',
-      '--text-muted': '#C9D1D9',
+      '--text-secondary': '#C9D1D9',
+      '--text-muted': '#8B949E',
       '--brand-primary': '#38BDF8',
       '--brand-hover': '#0EA5E9',
       '--brand-surface': 'rgba(56, 189, 248, 0.14)',
@@ -135,49 +135,49 @@ export const THEME_REGISTRY: ThemeConfig[] = [
     floatingEffect: {
       type: 'rain-clouds',
       direction: 'down',
-      speed: 1.1,
-      opacity: 0.3,
+      speed: 1.0,
+      opacity: 0.2,
       colors: ['#38BDF8', '#0EA5E9', '#94A3B8', '#E2E8F0'],
     },
   },
 
-  // ─── 3. Sime Darby (Signature Brand Orange & Golden Yellow) ────────────────
+  // ─── 3. Civic Daylight (Clean Neutral Slate & Indigo) ───────────────────────
   {
     id: 'sime-darby',
-    nameEn: 'Sime Darby',
-    nameBm: 'Sime Darby',
+    nameEn: 'Civic Daylight',
+    nameBm: 'Siang Sivik',
     mode: 'light',
-    descriptionEn: 'Signature Sime Darby brand palette in warm vibrant orange and golden yellow with drifting golden aura particles and soft flora leaves.',
-    descriptionBm: 'Palet rasmi jenama Sime Darby dengan jingga terang dan kuning keemasan berseri serta zarah emas dan dedaun terapung.',
+    descriptionEn: 'Crisp off-white canvas and pure white card surfaces with slate-indigo civic accents.',
+    descriptionBm: 'Kanvas putih bersih dan permukaan kad putih tulen dengan aksen sivik nila-kelabu.',
     preview: {
-      bgCanvas: '#FFF4DC',
-      bgSurface: '#FFFBF2',
-      brandPrimary: '#F28C00',
-      textPrimary: '#2B1A00',
-      borderSubtle: '#F2D49B',
-      accentColor: '#FFC20E',
+      bgCanvas: '#F8FAFC',
+      bgSurface: '#FFFFFF',
+      brandPrimary: '#4F46E5',
+      textPrimary: '#0F172A',
+      borderSubtle: '#E2E8F0',
+      accentColor: '#059669',
     },
     colors: {
-      '--bg-canvas': '#FFF4DC',
-      '--bg-surface': '#FFFBF2',
-      '--bg-subtle': '#FEF3D6',
-      '--border-subtle': '#F2D49B',
-      '--border-strong': '#E5BE72',
-      '--text-primary': '#2B1A00',
-      '--text-secondary': '#3D2600',
-      '--text-muted': '#6B4A12',
-      '--brand-primary': '#F28C00',
-      '--brand-hover': '#D97700',
-      '--brand-surface': '#FFF4DC',
-      '--brand-border': '#F2D49B',
+      '--bg-canvas': '#F8FAFC',
+      '--bg-surface': '#FFFFFF',
+      '--bg-subtle': '#F8FAFC',
+      '--border-subtle': '#E2E8F0',
+      '--border-strong': '#CBD5E1',
+      '--text-primary': '#0F172A',
+      '--text-secondary': '#475569',
+      '--text-muted': '#64748B',
+      '--brand-primary': '#4F46E5',
+      '--brand-hover': '#4338CA',
+      '--brand-surface': '#EEF2FF',
+      '--brand-border': '#C7D2FE',
     },
-    backgroundEffectId: 'dots',
+    backgroundEffectId: 'none',
     floatingEffect: {
-      type: 'golden-leaves',
+      type: 'droplets',
       direction: 'drift',
-      speed: 0.8,
-      opacity: 0.22,
-      colors: ['#F28C00', '#FFC20E', '#E5BE72', '#D97700'],
+      speed: 0.7,
+      opacity: 0.14,
+      colors: ['#4F46E5', '#6366F1', '#94A3B8', '#CBD5E1'],
     },
   },
 ];
@@ -209,8 +209,6 @@ export function applyTheme(
   if (metaTheme && theme.preview.bgCanvas) {
     metaTheme.setAttribute('content', theme.preview.bgCanvas);
   }
-
-
 
   if (reduceEffects) {
     root.dataset.reduceEffects = 'true';
