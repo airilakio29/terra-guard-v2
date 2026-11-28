@@ -202,7 +202,7 @@ export async function askSafetyAiStreaming(
   const shelterContext = `Verified Evacuation Point (PPS): ${isBm && shelter.nameBm ? shelter.nameBm : shelter.name} (${shelter.distanceKm}km, ~${shelter.walkMinutes}m walk, Capacity: ${shelter.capacityCurrent}/${shelter.capacityTotal}, Address: ${shelter.address}, Phone: ${shelter.phone})`;
   const weatherBrief = ctx.weather ? `Weather: ${ctx.weather.description}, Temp: ${Math.round(ctx.weather.tempC)}°C, Rain 24h: ${ctx.weather.rain24hMm.toFixed(1)}mm, IPU: ${ctx.weather.ipuIndex}` : '';
 
-  const systemInstruction = `You are Terra Guard V2, Malaysia's official citizen disaster safety AI companion.
+  const systemInstruction = `You are Terra Guard, Malaysia's official citizen disaster safety AI companion.
 Language: Respond strictly in ${isBm ? 'Malaysian Bahasa Melayu (BM)' : 'clear, concise English'}.
 Current Scenario: ${ctx.scenario.locationName} (${ctx.scenario.riskLevel.toUpperCase()}).
 ${shelterContext}

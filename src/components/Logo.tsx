@@ -55,8 +55,8 @@ export const Logo: React.FC<LogoProps> = ({
   const isBadge = withBadge !== undefined ? withBadge : (variant === 'badge' || variant === 'header');
 
   const defaultAlt = effectiveLang === 'bm'
-    ? 'Logo Rasmi Terra Guard V2 — Perisai & Glob Keselamatan Awam'
-    : 'Official Terra Guard V2 Logo — Civilian Safety Shield & Globe';
+    ? 'Logo Rasmi Terra Guard — Perisai & Glob Keselamatan Awam'
+    : 'Official Terra Guard Logo — Civilian Safety Shield & Globe';
 
   const effectiveAlt = alt || defaultAlt;
   const effectiveTitle = title || effectiveAlt;

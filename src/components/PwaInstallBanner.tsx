@@ -51,7 +51,7 @@ export const PwaInstallBanner: React.FC = () => {
         <div className="pwa-install-banner__text">
           <div className="pwa-install-banner__title">
             <Smartphone size={13} className="pwa-install-banner__icon" />
-            <span>{bm ? 'Pasang Aplikasi Terra Guard V2' : 'Install Terra Guard V2'}</span>
+            <span>{bm ? 'Pasang Aplikasi Terra Guard' : 'Install Terra Guard'}</span>
           </div>
           <p className="pwa-install-banner__desc">
             {bm

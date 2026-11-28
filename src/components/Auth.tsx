@@ -361,7 +361,7 @@ const Auth: React.FC = () => {
         {/* Header */}
         <div className="auth-card__header">
           <Logo size={60} variant="badge" style={{ marginBottom: '8px' }} language={language} />
-          <h1 className="auth-title">TerraGuard</h1>
+          <h1 className="auth-title">Terra Guard</h1>
           <p className="auth-subtitle">
             {language === 'bm' ? 'Teman Keselamatan Bencana Awam' : 'Citizen Disaster Companion'}
           </p>

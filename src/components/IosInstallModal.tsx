@@ -105,8 +105,8 @@ export const IosInstallModal: React.FC = () => {
               </div>
               <p className="ios-step-desc">
                 {bm
-                  ? 'Ikon rasmi Terra Guard V2 akan dipasang pada skrin utama peranti anda.'
-                  : 'Terra Guard V2 icon will be pinned to your home screen with offline capability.'}
+                  ? 'Ikon rasmi Terra Guard akan dipasang pada skrin utama peranti anda.'
+                  : 'Terra Guard icon will be pinned to your home screen with offline capability.'}
               </p>
             </div>
           </div>
