@@ -6,14 +6,13 @@ import {
   ShieldCheck, 
   Bot, 
   User, 
-  ArrowRight,
   Sparkles,
   PhoneCall,
   RotateCcw,
   Package,
   Car,
   Zap,
-  Home
+  MapPin
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -32,6 +31,7 @@ export const AssistantScreen: React.FC = () => {
 
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const bm = language === 'bm';
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -42,11 +42,6 @@ export const AssistantScreen: React.FC = () => {
     if (!input.trim() || isAiThinking) return;
     sendChatMessage(input);
     setInput('');
-  };
-
-  const handleChipClick = (suggestion: string) => {
-    if (isAiThinking) return;
-    sendChatMessage(suggestion);
   };
 
   const handleToggleSpeech = (msgText: string, verificationSummary?: string, steps?: string[]) => {
@@ -60,45 +55,10 @@ export const AssistantScreen: React.FC = () => {
 
   return (
     <div className="screen-scroll-container assistant-container">
-      {/* Official Guidelines Disclaimer */}
+      {/* Official Guidelines Header Banner */}
       <div className="assistant-disclaimer">
         <ShieldCheck size={16} />
         <span>{t.verifiedCivilDefence}</span>
-      </div>
-
-      {/* 1-Tap Triage Fast Bar (Instant <100ms verified response) */}
-      <div className="triage-quick-strip">
-        <button 
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('pack')}
-        >
-          <Package size={13} />
-          <span>{language === 'bm' ? 'Kemas (3 Minit)' : 'What to pack?'}</span>
-        </button>
-
-        <button 
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('drive')}
-        >
-          <Car size={13} />
-          <span>{language === 'bm' ? 'Pandu redah air?' : 'Can I drive?'}</span>
-        </button>
-
-        <button 
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('power')}
-        >
-          <Zap size={13} />
-          <span>{language === 'bm' ? 'Tutup suis elektrik?' : 'Shut off breaker?'}</span>
-        </button>
-
-        <button 
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('trapped')}
-        >
-          <Home size={13} />
-          <span>{language === 'bm' ? 'Air masuk rumah?' : 'Water entering?'}</span>
-        </button>
       </div>
 
       {/* Messages Feed */}
@@ -110,87 +70,45 @@ export const AssistantScreen: React.FC = () => {
               key={m.id} 
               className={`chat-bubble ${isUser ? 'chat-bubble--user' : 'chat-bubble--assistant chat-bubble--reveal'}`}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', opacity: 0.85, fontSize: '11px', flexWrap: 'wrap' }}>
+              <div className="chat-bubble__meta">
                 {isUser ? <User size={12} /> : <Bot size={12} />}
-                <span>{isUser ? (language === 'bm' ? 'Anda' : 'You') : 'Civil Defence Safety AI'}</span>
+                <span>{isUser ? (bm ? 'Anda' : 'You') : 'Terra Guard AI'}</span>
                 <span>• {m.timestamp}</span>
                 {!isUser && m.source && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      padding: '1px 6px',
-                      borderRadius: 'var(--radius-xs)',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      background: m.source === 'gemini' ? 'var(--brand-surface)' : 'var(--bg-subtle)',
-                      color: m.source === 'gemini' ? 'var(--brand-primary)' : 'var(--text-secondary)'
-                    }}
-                  >
+                  <span className="chat-source-pill">
                     <Sparkles size={10} />
                     {m.source === 'gemini'
-                      ? (language === 'bm' ? 'Disahkan Gemini AI (Pantas)' : 'Verified by Gemini AI (Fast)')
-                      : (language === 'bm' ? 'Protokol Sah Pertahanan Awam' : 'Verified Civil Defence Protocol')}
+                      ? (bm ? 'Gemini AI' : 'Gemini AI')
+                      : (bm ? 'Protokol NADMA' : 'NADMA Protocol')}
                   </span>
                 )}
               </div>
 
-              <div style={{ fontWeight: isUser ? 500 : 700, fontSize: '14px', lineHeight: 1.45 }}>
+              <div className="chat-bubble__text" style={{ fontWeight: isUser ? 500 : 600 }}>
                 {m.text}
                 {m.isStreaming && <span className="streaming-cursor" />}
               </div>
 
-              {/* Verified Civil Defence / Telemetry Summary Box */}
+              {/* Verified Civil Defence / Telemetry Summary Box (No nested border) */}
               {!isUser && (m.verificationSummary || (m.sourcesChecked && m.sourcesChecked.length > 0)) && (
-                <div
-                  style={{
-                    marginTop: '8px',
-                    padding: '8px 10px',
-                    borderRadius: 'var(--radius-none)',
-                    background: 'var(--brand-surface)',
-                    border: '1px solid var(--brand-border)',
-                    fontSize: '12px',
-                    color: 'var(--text-primary)'
-                  }}
-                >
-                  <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px', color: 'var(--brand-primary)' }}>
+                <div className="chat-verification-box">
+                  <div className="chat-verification-box__title">
                     <ShieldCheck size={14} />
                     <span>
-                      {language === 'bm'
-                        ? 'Pengesahan Protokol Rasmi & Telemetri:'
-                        : 'Official Protocol & Telemetry Verification:'}
+                      {bm
+                        ? 'Pengesahan Protokol Rasmi:'
+                        : 'Official Protocol Verification:'}
                     </span>
                   </div>
                   {m.verificationSummary && (
                     <div style={{ lineHeight: 1.45 }}>{m.verificationSummary}</div>
-                  )}
-                  {m.sourcesChecked && m.sourcesChecked.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
-                      {m.sourcesChecked.map((src, idx) => (
-                        <span
-                          key={idx}
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 600,
-                            background: 'var(--bg-surface)',
-                            color: 'var(--brand-hover)',
-                            border: '1px solid var(--brand-border)',
-                            padding: '2px 6px',
-                            borderRadius: 'var(--radius-xs)'
-                          }}
-                        >
-                          ✓ {src}
-                        </span>
-                      ))}
-                    </div>
                   )}
                 </div>
               )}
 
               {/* Numbered Steps */}
               {m.steps && (
-                <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="chat-steps-list">
                   {m.steps.map((step, idx) => (
                     <div key={idx} className="chat-step-item">
                       {step}
@@ -205,9 +123,9 @@ export const AssistantScreen: React.FC = () => {
                   <div className="chat-hotlines-title">
                     <PhoneCall size={12} />
                     <span>
-                      {language === 'bm'
+                      {bm
                         ? 'Talian Kecemasan Terus (24 Jam):'
-                        : 'Verified Emergency Direct Dial (24 Hours):'}
+                        : 'Emergency Direct Dial (24/7):'}
                     </span>
                   </div>
                   <div className="chat-hotlines-grid">
@@ -215,12 +133,12 @@ export const AssistantScreen: React.FC = () => {
                       <a 
                         key={hIdx}
                         href={`tel:${h.number}`}
-                        className="chat-hotline-pill"
-                        title={language === 'bm' ? h.purposeBm : h.purposeEn}
+                        className="chat-hotline-pill tabular-mono"
+                        title={bm ? h.purposeBm : h.purposeEn}
                       >
                         <span className="chat-hotline-number">{h.name}: {h.number}</span>
-                        <span style={{ fontSize: '9px', opacity: 0.8, fontWeight: 500 }}>
-                          {language === 'bm' ? h.purposeBm : h.purposeEn}
+                        <span style={{ fontSize: '10px', opacity: 0.85, fontWeight: 500 }}>
+                          {bm ? h.purposeBm : h.purposeEn}
                         </span>
                       </a>
                     ))}
@@ -228,70 +146,54 @@ export const AssistantScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Graceful Fallback Retry Button */}
-              {!isUser && m.canRetry && m.retryPrompt && (
-                <div>
-                  <button 
-                    className="chat-retry-btn"
-                    onClick={() => m.retryPrompt && sendChatMessage(m.retryPrompt)}
-                  >
-                    <RotateCcw size={12} />
-                    <span>{language === 'bm' ? 'Cuba Semula' : 'Retry'}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Read Aloud Button for Hands-Free Mobility */}
+              {/* Bubble Footer: Read Aloud Icon Button & Retry */}
               {!isUser && !m.isStreaming && (
-                <button 
-                  className={`chat-audio-btn ${isSpeaking ? 'speaking' : ''}`}
-                  onClick={() => handleToggleSpeech(m.text, m.verificationSummary, m.steps)}
-                >
-                  {isSpeaking ? (
-                    <>
-                      <VolumeX size={14} />
-                      <span>{t.stopAudio}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 size={14} />
-                      <span>{t.readAloud}</span>
-                    </>
-                  )}
-                </button>
-              )}
+                <div className="chat-bubble__footer">
+                  <button
+                    type="button"
+                    className={`chat-audio-btn ${isSpeaking ? 'speaking' : ''}`}
+                    onClick={() => handleToggleSpeech(m.text, m.verificationSummary, m.steps)}
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <VolumeX size={13} />
+                        <span>{t.stopAudio}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={13} />
+                        <span>{t.readAloud}</span>
+                      </>
+                    )}
+                  </button>
 
-              {/* Follow-up Suggestions Chips */}
-              {m.suggestions && !m.isStreaming && (
-                <div className="chat-suggestions">
-                  {m.suggestions.map((sug, i) => (
-                    <button 
-                      key={i} 
-                      className="chat-suggestion-chip"
-                      onClick={() => handleChipClick(sug)}
-                      disabled={isAiThinking}
+                  {m.canRetry && m.retryPrompt && (
+                    <button
+                      type="button"
+                      className="chat-retry-btn"
+                      onClick={() => m.retryPrompt && sendChatMessage(m.retryPrompt)}
                     >
-                      <ArrowRight size={10} style={{ display: 'inline', marginRight: '4px' }} />
-                      {sug}
+                      <RotateCcw size={12} />
+                      <span>{bm ? 'Cuba Semula' : 'Retry'}</span>
                     </button>
-                  ))}
+                  )}
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* Ultra-Fast Typing Indicator within 100ms */}
+        {/* Typing Indicator */}
         {isAiThinking && (
-          <div className="chat-bubble chat-bubble--assistant" style={{ padding: '8px 12px' }}>
+          <div className="chat-bubble chat-bubble--assistant" style={{ padding: '10px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div className="typing-dots-container">
                 <span className="typing-dot" />
                 <span className="typing-dot" />
                 <span className="typing-dot" />
               </div>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                {language === 'bm'
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {bm
                   ? 'Menyemak panduan keselamatan...'
                   : 'Checking safety protocols...'}
               </span>
@@ -302,7 +204,50 @@ export const AssistantScreen: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Bar */}
+      {/* Single Deduplicated Horizontal Scrollable Row of Suggestion Chips Above Input Bar */}
+      <div className="triage-quick-strip" role="group" aria-label="Quick Safety Prompts">
+        <button
+          type="button"
+          className="triage-quick-btn"
+          onClick={() => askAssistantDirectly('pack')}
+          disabled={isAiThinking}
+        >
+          <Package size={13} />
+          <span>{bm ? 'Apa patut dikemas?' : 'What to pack?'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="triage-quick-btn"
+          onClick={() => askAssistantDirectly('drive')}
+          disabled={isAiThinking}
+        >
+          <Car size={13} />
+          <span>{bm ? 'Boleh pandu?' : 'Can I drive?'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="triage-quick-btn"
+          onClick={() => askAssistantDirectly('power')}
+          disabled={isAiThinking}
+        >
+          <Zap size={13} />
+          <span>{bm ? 'Tutup suis utama?' : 'Shut off breaker?'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="triage-quick-btn"
+          onClick={() => askAssistantDirectly('trapped')}
+          disabled={isAiThinking}
+        >
+          <MapPin size={13} />
+          <span>{bm ? 'PPS terdekat?' : 'Nearest shelter?'}</span>
+        </button>
+      </div>
+
+      {/* Sleek Pill-Shaped Input Bar Pinned Cleanly Above Bottom Nav */}
       <form onSubmit={handleSubmit} className="chat-input-bar">
         <input
           type="text"
@@ -316,8 +261,9 @@ export const AssistantScreen: React.FC = () => {
           className="chat-send-btn"
           disabled={!input.trim() || isAiThinking}
           title={t.send}
+          aria-label={t.send}
         >
-          <Send size={18} />
+          <Send size={16} />
         </button>
       </form>
     </div>
