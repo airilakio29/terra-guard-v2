@@ -210,8 +210,8 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
       }).catch(() => null)
     : Promise.resolve(null);
 
-  let placeName = 'Seremban';
-  let districtArea = 'Negeri Sembilan, Malaysia';
+  let placeName = 'Ipoh';
+  let districtArea = 'Perak, Malaysia';
   let description = lang === 'bm' ? 'Mendung' : 'Cloudy';
   let icon = '04d';
   let conditionId = 804;

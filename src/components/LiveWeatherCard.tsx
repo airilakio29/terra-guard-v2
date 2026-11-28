@@ -13,7 +13,8 @@ import {
   AlertTriangle,
   Waves,
   Compass,
-  Building2
+  Building2,
+  Sliders
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { usePwa } from '../context/PwaContext';
@@ -58,9 +59,18 @@ const OUTLOOK_TEXT = {
   }
 } as const;
 
-function timeAgo(ms: number, bm: boolean) {
-  const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+function formatFreshTimestamp(ms: number, bm: boolean, isCachedOrStale = false): string {
+  const diffMs = Date.now() - ms;
+  const mins = Math.round(diffMs / 60000);
+  // If future timestamp, negative, or stale beyond 24 hours (1440 mins), show clean fallback
+  if (isCachedOrStale || mins < 0 || mins > 1440) {
+    return bm ? 'Cache • Dikemas kini baru-baru ini' : 'Cached • Updated recently';
+  }
   if (mins < 1) return bm ? 'baru sahaja' : 'just now';
+  if (mins >= 60) {
+    const hrs = Math.round(mins / 60);
+    return bm ? `${hrs}j lalu` : `${hrs}h ago`;
+  }
   return bm ? `${mins}m lalu` : `${mins}m ago`;
 }
 
@@ -74,6 +84,13 @@ const DEMO_SCENARIO_IPU: Record<
     stationNameBm: string;
     distanceKm: number;
     area: string;
+    tempC: number;
+    feelsLikeC: number;
+    conditionEn: string;
+    conditionBm: string;
+    rain1hMm: number;
+    rain24hMm: number;
+    outlookKey: 'none' | 'light' | 'moderate' | 'heavy';
   }
 > = {
   advisory: {
@@ -82,7 +99,14 @@ const DEMO_SCENARIO_IPU: Record<
     stationName: 'Shah Alam, SELANGOR',
     stationNameBm: 'Shah Alam, SELANGOR',
     distanceKm: 6.6,
-    area: 'Subang Jaya (USJ 1)'
+    area: 'Subang Jaya (USJ 1)',
+    tempC: 27,
+    feelsLikeC: 30,
+    conditionEn: 'Moderate Rain',
+    conditionBm: 'Hujan Sederhana',
+    rain1hMm: 4.2,
+    rain24hMm: 18.5,
+    outlookKey: 'moderate'
   },
   danger: {
     ipu: 52,
@@ -90,7 +114,14 @@ const DEMO_SCENARIO_IPU: Record<
     stationName: 'Kota Bharu, KELANTAN',
     stationNameBm: 'Kota Bharu, KELANTAN',
     distanceKm: 2.7,
-    area: 'Kota Bharu (Pasir Mas)'
+    area: 'Kota Bharu (Pasir Mas)',
+    tempC: 25,
+    feelsLikeC: 28,
+    conditionEn: 'Heavy Rain',
+    conditionBm: 'Hujan Lebat',
+    rain1hMm: 16.4,
+    rain24hMm: 64.0,
+    outlookKey: 'heavy'
   },
   safe: {
     ipu: 42,
@@ -98,7 +129,14 @@ const DEMO_SCENARIO_IPU: Record<
     stationName: 'Minden, PULAU PINANG',
     stationNameBm: 'Minden, PULAU PINANG',
     distanceKm: 6.8,
-    area: 'Bayan Lepas (George Town)'
+    area: 'Bayan Lepas (George Town)',
+    tempC: 30,
+    feelsLikeC: 33,
+    conditionEn: 'Partly Cloudy',
+    conditionBm: 'Mendung Sebahagian',
+    rain1hMm: 0.0,
+    rain24hMm: 1.2,
+    outlookKey: 'none'
   }
 };
 
@@ -115,7 +153,8 @@ export const LiveWeatherCard: React.FC = () => {
     setScenario,
     isLiveMode,
     setIsLiveMode,
-    currentScenario
+    currentScenario,
+    t
   } = useApp();
 
   const { isOnline } = usePwa();
@@ -131,8 +170,8 @@ export const LiveWeatherCard: React.FC = () => {
     let isSubscribed = true;
     setApimsLoading(true);
 
-    const lat = currentScenario.lat || 2.7258;
-    const lon = currentScenario.lon || 101.9424;
+    const lat = currentScenario.lat || 4.5975;
+    const lon = currentScenario.lon || 101.0901;
 
     fetchDoeApimsTelemetry(lat, lon, selectedState)
       .then(res => {
@@ -157,7 +196,7 @@ export const LiveWeatherCard: React.FC = () => {
       <div className="section-card weather-card">
         <div className="section-title">
           <CloudRain size={16} />
-          <span>{bm ? 'Telemetri Cuaca & Jerebu (IPU)' : 'Weather & Haze (IPU) Telemetry'}</span>
+          <span>{bm ? 'Telemetri Cuaca & IPU' : 'Live Weather & IPU Telemetry'}</span>
         </div>
         <div className="weather-muted" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {weatherError ? (
@@ -176,17 +215,34 @@ export const LiveWeatherCard: React.FC = () => {
     );
   }
 
-  const outlookKey = rainOutlook(weather);
-  const outlook = OUTLOOK_TEXT[outlookKey];
-  const windKmh = Math.round(weather.windMs * 3.6);
-  const rainBarPct = Math.min(100, Math.round((weather.rain24hMm / 60) * 100));
-
-  // Determine active IPU telemetry (Demo Scenario vs Live Real Data)
   const isDemo = !isLiveMode;
-  const demoIpuPreset = DEMO_SCENARIO_IPU[scenario] || DEMO_SCENARIO_IPU.advisory;
+  const demoPreset = DEMO_SCENARIO_IPU[scenario] || DEMO_SCENARIO_IPU.advisory;
+
+  // Single unified weather condition source so primary condition text and pill NEVER contradict
+  const outlookKey = isDemo ? demoPreset.outlookKey : rainOutlook(weather);
+  const outlook = OUTLOOK_TEXT[outlookKey];
+  const unifiedConditionLabel = isDemo
+    ? (bm ? demoPreset.conditionBm : demoPreset.conditionEn)
+    : weather.description
+      ? weather.description.replace(/\b\w/g, c => c.toUpperCase())
+      : (outlookKey === 'none'
+          ? (bm ? 'Cerah' : 'Clear Sky')
+          : outlookKey === 'light'
+            ? (bm ? 'Hujan Renyai' : 'Light Rain')
+            : outlookKey === 'moderate'
+              ? (bm ? 'Hujan Sederhana' : 'Moderate Rain')
+              : (bm ? 'Hujan Lebat' : 'Heavy Rain'));
+
+  const displayTempC = isDemo ? demoPreset.tempC : Math.round(weather.tempC);
+  const displayFeelsC = isDemo ? demoPreset.feelsLikeC : Math.round(weather.feelsLikeC);
+  const displayRain1h = isDemo ? demoPreset.rain1hMm : weather.rain1hMm;
+  const displayRain24h = isDemo ? demoPreset.rain24hMm : weather.rain24hMm;
+
+  const windKmh = Math.round(weather.windMs * 3.6);
+  const rainBarPct = Math.min(100, Math.round((displayRain24h / 60) * 100));
 
   const activeIpu = isDemo
-    ? demoIpuPreset.ipu
+    ? demoPreset.ipu
     : apimsData?.nearestStation?.ipu ?? weather.ipuIndex;
 
   const activeCategory = classifyMalaysianIpu(activeIpu);
@@ -194,27 +250,34 @@ export const LiveWeatherCard: React.FC = () => {
   const ipuAdvice = getMalaysianIpuAdvice(activeCategory, bm);
 
   const activeStationName = isDemo
-    ? demoIpuPreset.stationName
-    : apimsData?.nearestStation?.stationLocation ?? weather.stationName ?? 'DOE Station';
+    ? demoPreset.stationName
+    : apimsData?.nearestStation?.stationLocation ?? weather.stationName ?? 'Tasek Ipoh, PERAK';
 
   const activeDistanceKm = isDemo
-    ? demoIpuPreset.distanceKm
-    : apimsData?.nearestStation?.distKm ?? weather.stationDistanceKm ?? 0;
+    ? demoPreset.distanceKm
+    : apimsData?.nearestStation?.distKm ?? weather.stationDistanceKm ?? 4.2;
 
   const activeDominant = isDemo
-    ? demoIpuPreset.dominant
+    ? demoPreset.dominant
     : apimsData?.nearestStation?.dominantPollutant ?? weather.dominantPollutant;
 
-  const activeTimestampMs = isDemo
-    ? Date.now() - 12 * 60 * 1000
+  const rawTimestampMs = isDemo
+    ? Date.now() - 4 * 60 * 1000
     : apimsData?.nearestStation?.datetimeMs ?? weather.stationUpdatedMs ?? Date.now();
+
+  const isStaleBeyond24h = Math.abs(Date.now() - rawTimestampMs) > 24 * 60 * 60 * 1000;
 
   const isApimsCached =
     !isDemo &&
     (apimsData?.source === 'cached-doe-apims' ||
       apimsData?.source === 'offline-doe-apims' ||
       apimsData?.isStale ||
+      isStaleBeyond24h ||
       !isOnline);
+
+  const formattedIpuTimestamp = isDemo
+    ? (bm ? '4m lalu' : '4m ago')
+    : formatFreshTimestamp(rawTimestampMs, bm, isApimsCached);
 
   const ipuBarPct = Math.min(100, Math.round((activeIpu / 300) * 100));
 
@@ -229,15 +292,21 @@ export const LiveWeatherCard: React.FC = () => {
 
   return (
     <div className="section-card weather-card">
-      {/* ─── Header Strip ───────────────────────────────────────────────────── */}
+      {/* ─── Header Strip (Max 1 status pill on card) ───────────────────────── */}
       <div className="weather-card__head">
         <div className="section-title" style={{ marginBottom: 0 }}>
-          <span className="tactical-ping-dot tactical-ping-dot--live" />
-          <span>{bm ? 'Telemetri Cuaca & Jerebu (IPU)' : 'Live Weather & IPU Telemetry'}</span>
+          <CloudRain size={16} color="var(--brand-primary)" />
+          <span>{bm ? 'Telemetri Cuaca & IPU' : 'Live Weather & IPU Telemetry'}</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span className="tabular-mono tactical-tag">
-            {timeAgo(weather.fetchedAt, bm)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span
+            className="weather-outlook-pill"
+            style={{
+              color: outlook.color,
+              background: outlook.bg
+            }}
+          >
+            <span>{unifiedConditionLabel}</span>
           </span>
           <button
             type="button"
@@ -252,111 +321,45 @@ export const LiveWeatherCard: React.FC = () => {
         </div>
       </div>
 
-      {/* ─── Mode Selector: Demo Scenarios vs Live Real Data Toggle ──────────── */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
-          padding: '6px 8px',
-          borderRadius: 'var(--radius-none)',
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
-          marginTop: '6px',
-          flexWrap: 'wrap'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      {/* ─── Borderless Mode Selector: Demo Mode vs Live DOE APIMS ──────────── */}
+      <div className="weather-mode-strip">
+        <div className="weather-mode-toggle" role="group" aria-label="Telemetry Source Mode">
           <button
             type="button"
             onClick={() => setIsLiveMode(false)}
-            style={{
-              fontSize: '11px',
-              fontWeight: 700,
-              padding: '4px 9px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid',
-              borderColor: isDemo ? 'var(--brand-primary)' : 'var(--border-subtle)',
-              background: isDemo ? 'var(--brand-primary)' : 'var(--bg-surface)',
-              color: isDemo ? 'var(--btn-filled-text)' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              transition: 'var(--transition-fast)'
-            }}
+            className={`weather-mode-btn ${isDemo ? 'active' : ''}`}
           >
-            {bm ? '🧪 Data Demo' : '🧪 Demo Mode'}
+            <Sliders size={12} />
+            <span>{t.demoModeBtn}</span>
           </button>
           <button
             type="button"
             onClick={() => setIsLiveMode(true)}
-            style={{
-              fontSize: '11px',
-              fontWeight: 700,
-              padding: '4px 9px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid',
-              borderColor: isLiveMode ? 'var(--brand-primary)' : 'var(--border-subtle)',
-              background: isLiveMode ? 'var(--brand-primary)' : 'var(--bg-surface)',
-              color: isLiveMode ? 'var(--btn-filled-text)' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              transition: 'var(--transition-fast)'
-            }}
+            className={`weather-mode-btn ${isLiveMode ? 'active' : ''}`}
           >
-            {bm ? '📡 APIMS Langsung' : '📡 Live DOE APIMS'}
+            <Radio size={12} />
+            <span>{t.liveApimsBtn}</span>
           </button>
         </div>
 
-        {/* Demo Scenario Pill Selector */}
-        {isDemo ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontSize: '10px',
-                fontWeight: 800,
-                padding: '2px 6px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--advisory-bg)',
-                color: 'var(--advisory-text)',
-                border: '1px solid var(--advisory-border)'
-              }}
-            >
-              {bm ? 'DATA DEMO' : 'DEMO DATA'}
-            </span>
-            {(['advisory', 'danger', 'safe'] as RiskLevel[]).map(r => (
+        {/* Demo Scenario Selector */}
+        {isDemo && (
+          <div className="demo-scenario-pills">
+            {(['safe', 'advisory', 'danger'] as RiskLevel[]).map(r => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setScenario(r)}
-                style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  padding: '2px 7px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid',
-                  borderColor: scenario === r ? 'var(--brand-primary)' : 'var(--border-subtle)',
-                  background: scenario === r ? 'var(--brand-surface)' : 'var(--bg-surface)',
-                  color: scenario === r ? 'var(--brand-primary)' : 'var(--text-muted)',
-                  cursor: 'pointer'
-                }}
+                className={`demo-scenario-btn ${scenario === r ? 'active' : ''}`}
               >
-                {r === 'advisory' ? 'Subang' : r === 'danger' ? 'Kelantan' : 'Penang'}
+                {r === 'safe'
+                  ? (bm ? 'Selamat' : 'Safe')
+                  : r === 'advisory'
+                    ? (bm ? 'Nasihat' : 'Advisory')
+                    : (bm ? 'Amaran' : 'Warning')}
               </button>
             ))}
           </div>
-        ) : (
-          <span
-            style={{
-              fontSize: '10px',
-              fontWeight: 800,
-              padding: '2px 6px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--safe-bg)',
-              color: 'var(--safe-text)',
-              border: '1px solid var(--safe-border)'
-            }}
-          >
-            {bm ? 'RASMI JAS' : 'OFFICIAL DOE APIMS'}
-          </span>
         )}
       </div>
 
@@ -364,14 +367,17 @@ export const LiveWeatherCard: React.FC = () => {
       <div className="weather-card__place">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
           <MapPin size={12} color="var(--brand-primary)" />
-          <span>{weather.placeName || currentScenario.locationName || '—'}</span>
+          <span>{isDemo ? currentScenario.locationName : (weather.placeName || currentScenario.locationName || 'Ipoh')}</span>
         </span>
-        <button type="button" className="weather-link-btn" onClick={locateMe} disabled={locating}>
+        <span className="tabular-mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+          {formattedIpuTimestamp}
+        </span>
+        <button type="button" className="weather-link-btn" onClick={locateMe} disabled={locating} style={{ marginLeft: 'auto' }}>
           <LocateFixed size={11} className={locating ? 'spin-icon' : ''} />
           <span>
             {locating
-              ? (bm ? 'Mengimbas GPS…' : 'Scanning GPS…')
-              : (bm ? 'Kemas kini GPS' : 'Sync GPS')}
+              ? (bm ? 'Mengimbas…' : 'Scanning…')
+              : (bm ? 'Segerak GPS' : 'Sync GPS')}
           </span>
         </button>
       </div>
@@ -383,50 +389,34 @@ export const LiveWeatherCard: React.FC = () => {
         </div>
       )}
 
-      {/* ─── Hero Weather + Condition Summary ───────────────────────────────── */}
+      {/* ─── Hero Weather + Unified Condition Summary (No Nested Border) ────── */}
       <div className="weather-bento-hero">
         <div className="weather-bento-hero__left">
           <img
             src={iconUrl(weather.icon)}
-            alt={weather.description}
-            width={56}
-            height={56}
+            alt={unifiedConditionLabel}
+            width={52}
+            height={52}
             className="weather-bento-hero__icon"
           />
           <div>
-            <div className="tabular-mono weather-card__temp">{Math.round(weather.tempC)}°C</div>
-            <div className="weather-card__desc">{weather.description}</div>
+            <div className="tabular-mono weather-card__temp">{displayTempC}°C</div>
+            <div className="weather-card__desc">{unifiedConditionLabel}</div>
           </div>
         </div>
 
         <div className="weather-bento-hero__right">
           <span className="tabular-mono weather-feels-pill">
             <Thermometer size={12} />
-            <span>{bm ? 'Terasa' : 'Feels'} {Math.round(weather.feelsLikeC)}°C</span>
+            <span>{bm ? 'Terasa' : 'Feels like'} {displayFeelsC}°C</span>
           </span>
-          <span
-            className="weather-outlook-pill"
-            style={{
-              color: outlook.color,
-              background: outlook.bg,
-              borderColor: outlook.border
-            }}
-          >
-            <CloudRain size={11} />
-            <span>
-              {outlookKey === 'none'
-                ? (bm ? 'Tiada Hujan' : 'Clear 24h')
-                : outlookKey === 'light'
-                  ? (bm ? 'Hujan Renyai' : 'Light Rain')
-                  : outlookKey === 'moderate'
-                    ? (bm ? 'Hujan Sederhana' : 'Mod. Rain')
-                    : (bm ? 'Hujan Lebat' : 'Heavy Rain')}
-            </span>
+          <span className="tabular-mono" style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+            {bm ? `Hujan 24j: ${displayRain24h.toFixed(1)} mm` : `24h Rain: ${displayRain24h.toFixed(1)} mm`}
           </span>
         </div>
       </div>
 
-      {/* ─── 4-TILE TACTICAL BENTO TELEMETRY GRID ────────────────────────────── */}
+      {/* ─── 4-TILE BORDERLESS BENTO TELEMETRY GRID (bg-slate-50 rounded-xl p-3.5) ─ */}
       <div className="tactical-bento-grid">
         {/* TILE 1: Rainfall & Precipitation Gauge */}
         <div className="tactical-bento-tile">
@@ -435,7 +425,7 @@ export const LiveWeatherCard: React.FC = () => {
             <span>{bm ? 'KEAMATAN HUJAN' : 'PRECIPITATION'}</span>
           </div>
           <div className="tabular-mono tactical-bento-tile__value">
-            {weather.rain1hMm.toFixed(1)} <small>mm/h</small>
+            {displayRain1h.toFixed(1)} <small>mm/h</small>
           </div>
           <div className="tactical-mini-meter">
             <div
@@ -447,7 +437,7 @@ export const LiveWeatherCard: React.FC = () => {
             />
           </div>
           <div className="tabular-mono tactical-bento-tile__sub">
-            {bm ? '24j:' : '24h:'} {weather.rain24hMm.toFixed(1)} mm ({Math.round(weather.maxRainChance * 100)}%)
+            {bm ? '24j:' : '24h:'} {displayRain24h.toFixed(1)} mm ({Math.round(weather.maxRainChance * 100)}%)
           </div>
         </div>
 
@@ -458,27 +448,16 @@ export const LiveWeatherCard: React.FC = () => {
               <Eye size={13} color={ipuMeta.color} />
               <span>{bm ? 'INDEKS IPU (JAS)' : 'MALAYSIA IPU'}</span>
             </div>
-            {isApimsCached ? (
-              <span className="tactical-offline-badge">
-                {bm ? 'Luar Talian' : 'Offline'}
-              </span>
-            ) : apimsLoading ? (
+            {apimsLoading && (
               <Radio size={10} className="spin-icon" color="var(--brand-primary)" />
-            ) : null}
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '4px' }}>
             <div className="tabular-mono tactical-bento-tile__value" style={{ color: ipuMeta.color }}>
               {activeIpu}
             </div>
-            <span
-              className="tactical-micro-badge"
-              style={{
-                color: ipuMeta.color,
-                background: ipuMeta.bg,
-                borderColor: ipuMeta.border
-              }}
-            >
-              {ipuMeta.label}
+            <span style={{ fontSize: '11px', fontWeight: 700, color: ipuMeta.color }}>
+              {ipuMeta.label.split(' ')[0]}
             </span>
           </div>
           <div className="tactical-mini-meter">
@@ -490,14 +469,10 @@ export const LiveWeatherCard: React.FC = () => {
               }}
             />
           </div>
-          <div className="tabular-mono tactical-bento-tile__sub" style={{ display: 'flex', justifyContent: 'space-between', gap: '2px' }}>
+          <div className="tabular-mono tactical-bento-tile__sub" style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
             <span>{activeDominant}</span>
             <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
-              {isApimsCached
-                ? timeAgo(activeTimestampMs, bm)
-                : activeDistanceKm > 0
-                  ? `${activeDistanceKm}km`
-                  : (bm ? 'Stesen Terdekat' : 'Nearest')}
+              {formattedIpuTimestamp}
             </span>
           </div>
         </div>
@@ -576,8 +551,7 @@ export const LiveWeatherCard: React.FC = () => {
             className="weather-outlook"
             style={{
               color: ipuMeta.color,
-              background: ipuMeta.bg,
-              border: `1px solid ${ipuMeta.border}`
+              background: ipuMeta.bg
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -586,17 +560,7 @@ export const LiveWeatherCard: React.FC = () => {
                 <span>{bm ? 'Indeks Pencemaran Udara (IPU):' : 'Malaysia Air Pollutant Index (IPU):'}</span>
                 <span className="tabular-mono" style={{ fontSize: '15px' }}>{activeIpu}</span>
               </span>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '2px 8px',
-                  borderRadius: 'var(--radius-xs)',
-                  border: `1px solid ${ipuMeta.border}`,
-                  background: 'var(--bg-surface)',
-                  color: ipuMeta.color
-                }}
-              >
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: ipuMeta.color }}>
                 {ipuMeta.label}
               </span>
             </div>
@@ -611,7 +575,7 @@ export const LiveWeatherCard: React.FC = () => {
               style={{
                 marginTop: '6px',
                 paddingTop: '6px',
-                borderTop: '1px dashed var(--border-subtle)',
+                borderTop: '1px solid var(--border-subtle)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -620,29 +584,19 @@ export const LiveWeatherCard: React.FC = () => {
               }}
             >
               <span>
-                📍 {activeStationName} ({activeDistanceKm > 0 ? `${activeDistanceKm} km` : (bm ? 'berdekatan' : 'nearby')})
+                {activeStationName} ({activeDistanceKm > 0 ? `${activeDistanceKm} km` : (bm ? 'berdekatan' : 'nearby')})
               </span>
               <span>
                 {bm ? 'Bahan Utama:' : 'Dominant:'} {activeDominant}
               </span>
               <span>
-                🕒 {timeAgo(activeTimestampMs, bm)}
+                {formattedIpuTimestamp}
               </span>
             </div>
           </div>
 
-          {/* Manual State Station Browser / Fallback Filter */}
-          <div
-            style={{
-              padding: '10px',
-              borderRadius: 'var(--radius-none)',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px'
-            }}
-          >
+          {/* Manual State Station Browser */}
+          <div className="station-browser-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                 <Building2 size={14} color="var(--brand-primary)" />
@@ -651,17 +605,7 @@ export const LiveWeatherCard: React.FC = () => {
               <select
                 value={selectedState}
                 onChange={e => setSelectedState(e.target.value)}
-                style={{
-                  padding: '4px 8px',
-                  fontSize: '11.5px',
-                  borderRadius: 'var(--radius-xs)',
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--input-bg)',
-                  color: 'var(--text-primary)',
-                  fontWeight: 600,
-                  outline: 'none',
-                  cursor: 'pointer'
-                }}
+                className="station-state-select"
               >
                 <option value="all">{bm ? 'Semua Negeri (Stesen Terdekat)' : 'All States (Nearest Station)'}</option>
                 {availableStates.map(st => (
@@ -674,23 +618,14 @@ export const LiveWeatherCard: React.FC = () => {
 
             {/* List of stations in the selected state */}
             {apimsData && selectedState !== 'all' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '160px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
                 {apimsData.stations.slice(0, 8).map(stn => {
                   const cat = classifyMalaysianIpu(stn.ipu);
                   const adv = getMalaysianIpuAdvice(cat, bm);
                   return (
                     <div
                       key={stn.stationId}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '4px 8px',
-                        borderRadius: 'var(--radius-xs)',
-                        background: 'var(--bg-card)',
-                        fontSize: '11px',
-                        border: '1px solid var(--border-subtle)'
-                      }}
+                      className="station-list-row"
                     >
                       <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                         {stn.stationLocation}
@@ -699,17 +634,7 @@ export const LiveWeatherCard: React.FC = () => {
                         <span className="tabular-mono" style={{ color: adv.colorVar, fontWeight: 800 }}>
                           IPU {stn.ipu}
                         </span>
-                        <span
-                          style={{
-                            fontSize: '9.5px',
-                            fontWeight: 700,
-                            padding: '1px 5px',
-                            borderRadius: 'var(--radius-xs)',
-                            background: adv.bgVar,
-                            color: adv.colorVar,
-                            border: `1px solid ${adv.borderVar}`
-                          }}
-                        >
+                        <span style={{ fontSize: '10.5px', fontWeight: 700, color: adv.colorVar }}>
                           {adv.label}
                         </span>
                       </div>
@@ -723,11 +648,11 @@ export const LiveWeatherCard: React.FC = () => {
           {/* Rain & Flood Outlook Box */}
           <div
             className="weather-outlook"
-            style={{ color: outlook.color, background: outlook.bg, border: `1px solid ${outlook.border}` }}
+            style={{ color: outlook.color, background: outlook.bg }}
           >
             <span>{bm ? outlook.bm : outlook.en}</span>
             <span className="weather-outlook__meta tabular-mono">
-              {bm ? 'Jumlah 24j' : '24h total'}: {weather.rain24hMm.toFixed(1)} mm · {bm ? 'Peluang maks' : 'Max chance'}: {Math.round(weather.maxRainChance * 100)}%
+              {bm ? 'Jumlah 24j' : '24h total'}: {displayRain24h.toFixed(1)} mm · {bm ? 'Peluang maks' : 'Max chance'}: {Math.round(weather.maxRainChance * 100)}%
               {weather.riverDischargeM3s !== null && (
                 <> · {bm ? 'Aliran sungai' : 'River flow'}: {weather.riverDischargeM3s.toFixed(0)} m³/s</>
               )}
@@ -754,7 +679,7 @@ export const LiveWeatherCard: React.FC = () => {
           {/* Attribution & Legal Feeds */}
           <div className="weather-source">
             {bm
-              ? 'Data IPU rasmi: Jabatan Alam Sekitar (JAS APIMS • eqms.doe.gov.my). Cuaca & Banjir: MetMalaysia, JPS PublicInfoBanjir & GloFAS.'
+              ? 'Data IPU rasmi: Jabatan Alam Sekitar (JAS APIMS • eqms.doe.gov.my). Cuaca & Banjir: MetMalaysia & GloFAS.'
               : 'Official Malaysian IPU feed: Department of Environment (DOE APIMS • eqms.doe.gov.my). Weather & River Discharge: MetMalaysia & GloFAS.'}
           </div>
         </div>
