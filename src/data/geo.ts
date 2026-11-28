@@ -1,4 +1,4 @@
-import type { ScenarioData } from '../types';
+import type { ScenarioData, ShelterInfo } from '../types';
 
 const LAT_PER_UNIT = 0.00018; // ~20 m per grid unit
 const LNG_PER_UNIT = 0.0002;
@@ -21,3 +21,18 @@ export const toLatLng = (
 };
 
 export const unitsToMeters = (units: number) => units * METERS_PER_UNIT;
+
+/**
+ * Single shared selector for shelter distance and walking/driving ETAs.
+ * Guarantees that Dewan Serbaguna Komuniti Ipoh (and all other shelters)
+ * display the exact same distance and ETA across Status tab, Radar preview,
+ * and Live Map bottom sheet.
+ */
+export function getShelterMetrics(shelter: ShelterInfo) {
+  return {
+    distanceKm: shelter.distanceKm,
+    walkMinutes: shelter.walkMinutes,
+    driveMinutes: shelter.driveMinutes,
+    availableSpots: Math.max(0, shelter.capacityTotal - shelter.capacityCurrent)
+  };
+}

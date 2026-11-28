@@ -72,62 +72,62 @@ interface AppContextType {
   isSavingProfile: boolean;
 }
 
-const DEFAULT_MY_COORDS = { lat: 2.7258, lon: 101.9424 }; // Seremban, Negeri Sembilan center
+const DEFAULT_MY_COORDS = { lat: 4.5975, lon: 101.0901 }; // Ipoh, Perak center
 
 const DEFAULT_SEREMBAN_SHELTERS: ShelterInfo[] = [
   {
-    id: 'shelter-seremban-1',
-    name: 'Dewan MBS Seremban (Majlis Bandaraya Seremban)',
-    nameBm: 'Dewan MBS Seremban (Majlis Bandaraya Seremban)',
-    area: 'Bandar Seremban, Negeri Sembilan',
-    distanceKm: 0.65,
-    walkMinutes: 8,
+    id: 'shelter-ipoh-1',
+    name: 'Dewan Serbaguna Komuniti Ipoh',
+    nameBm: 'Dewan Serbaguna Komuniti Ipoh',
+    area: 'Bandaraya Ipoh, Perak',
+    distanceKm: 0.59,
+    walkMinutes: 7,
     driveMinutes: 3,
     status: 'open',
-    capacityCurrent: 45,
-    capacityTotal: 450,
-    address: 'Jalan Yam Tuan, 70000 Seremban, Negeri Sembilan',
-    phone: '+606-765 4333',
+    capacityCurrent: 0,
+    capacityTotal: 400,
+    address: 'Jalan Sultan Abdul Jalil, 30450 Ipoh, Perak',
+    phone: '+605-208 3333',
     amenities: ['food', 'water', 'medical', 'bedding', 'power'],
-    coords: { x: 34, y: 28 },
-    lat: 2.7297,
-    lon: 101.9381
+    coords: { x: 75, y: 28 },
+    lat: 4.5933,
+    lon: 101.0869
   },
   {
-    id: 'shelter-seremban-2',
-    name: 'SK Taman Rasah Jaya (PPS)',
-    nameBm: 'SK Taman Rasah Jaya (PPS)',
-    area: 'Rasah Jaya, Seremban',
-    distanceKm: 1.85,
-    walkMinutes: 22,
-    driveMinutes: 6,
+    id: 'shelter-ipoh-2',
+    name: 'SKIpoh (Pusat Pemindahan Sementara)',
+    nameBm: 'SK Ipoh (Pusat Pemindahan Sementara)',
+    area: 'Taman Canning, Ipoh',
+    distanceKm: 1.45,
+    walkMinutes: 18,
+    driveMinutes: 5,
     status: 'open',
-    capacityCurrent: 28,
+    capacityCurrent: 24,
     capacityTotal: 350,
-    address: 'Persiaran Rasah Jaya, 70300 Seremban, Negeri Sembilan',
-    phone: '+606-631 1240',
+    address: 'Lebuh Cecil Rae, Taman Canning, 31400 Ipoh, Perak',
+    phone: '+605-545 1240',
     amenities: ['food', 'water', 'power', 'bedding'],
     coords: { x: 24, y: 74 },
-    lat: 2.6885,
-    lon: 101.9312
+    lat: 4.6026,
+    lon: 101.0853
   },
   {
-    id: 'shelter-seremban-3',
-    name: 'Kompleks Belia dan Sukan Paroi',
-    nameBm: 'Kompleks Belia dan Sukan Paroi',
-    area: 'Paroi, Seremban',
-    distanceKm: 2.9,
-    walkMinutes: 35,
-    driveMinutes: 8,
+    id: 'shelter-ipoh-3',
+    name: 'Kompleks Belia dan Sukan Ipoh',
+    nameBm: 'Kompleks Belia dan Sukan Ipoh',
+    area: 'Kampung Simee, Ipoh',
+    distanceKm: 2.3,
+    walkMinutes: 28,
+    driveMinutes: 7,
     status: 'open',
-    capacityCurrent: 82,
+    capacityCurrent: 68,
     capacityTotal: 500,
-    address: 'Persiaran Pusat Bandar Paroi, 70400 Seremban, Negeri Sembilan',
-    phone: '+606-677 5631',
+    address: 'Jalan Ghazali Jawi, 31400 Ipoh, Perak',
+    phone: '+605-547 5631',
     amenities: ['food', 'water', 'medical', 'bedding', 'power'],
     coords: { x: 80, y: 58 },
-    lat: 2.7205,
-    lon: 101.9765
+    lat: 4.5920,
+    lon: 101.0963
   }
 ];
 
@@ -199,8 +199,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [liveScenario, setLiveScenario] = useState<ScenarioData>(() => ({
     ...SCENARIOS.safe,
     id: 'safe',
-    locationName: 'Seremban',
-    locationArea: 'Negeri Sembilan, Malaysia',
+    locationName: 'Ipoh',
+    locationArea: 'Perak, Malaysia',
     lat: DEFAULT_MY_COORDS.lat,
     lon: DEFAULT_MY_COORDS.lon,
     nearestShelterId: DEFAULT_SEREMBAN_SHELTERS[0].id,
@@ -456,13 +456,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       sender: 'assistant',
       text:
         language === 'bm'
-          ? 'Selamat datang ke Bantuan Keselamatan Terra Guard V2. Pilih topik atau tanya sebarang panduan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
-          : 'Welcome to Terra Guard V2 Safety Assistant. Select a topic below or ask any live emergency question (floods, haze IPU, storms, or shelters).',
-      timestamp: 'Just now',
-      suggestions:
-        language === 'bm'
-          ? ['Apa patut dikemas?', 'Boleh pandu kereta redah air?', 'Keselamatan elektrik']
-          : ['What to pack right now?', 'Can I drive through water?', 'Electrical safety']
+          ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Pilih topik di bawah atau tanya sebarang soalan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
+          : 'Welcome to Terra Guard Safety Assistant. Select a quick topic below or ask any emergency question (floods, haze IPU, storms, or shelters).',
+      timestamp: 'Just now'
     }
   ]);
 
@@ -475,13 +471,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             sender: 'assistant',
             text:
               language === 'bm'
-                ? 'Selamat datang ke Bantuan Keselamatan Terra Guard V2. Pilih topik atau tanya sebarang panduan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
-                : 'Welcome to Terra Guard V2 Safety Assistant. Select a topic below or ask any live emergency question (floods, haze IPU, storms, or shelters).',
-            timestamp: 'Just now',
-            suggestions:
-              language === 'bm'
-                ? ['Apa patut dikemas?', 'Boleh pandu kereta redah air?', 'Keselamatan elektrik']
-                : ['What to pack right now?', 'Can I drive through water?', 'Electrical safety']
+                ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Pilih topik di bawah atau tanya sebarang soalan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
+                : 'Welcome to Terra Guard Safety Assistant. Select a quick topic below or ask any emergency question (floods, haze IPU, storms, or shelters).',
+            timestamp: 'Just now'
           }
         ];
       }
@@ -841,18 +833,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isGuest) {
       try {
         const guestName = localStorage.getItem('terra_guard_guest_name');
-        if (guestName) return guestName;
+        if (guestName && guestName !== 'Emergency Guest Civilian') return guestName;
       } catch {}
-      return 'Emergency Guest Civilian';
+      return 'Guest User';
     }
-    return userProfile?.fullName || user?.displayName || 'Civilian';
+    const rawName = userProfile?.fullName || user?.displayName || 'User';
+    return rawName === 'Emergency Guest Civilian' ? 'Guest User' : rawName;
   });
 
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
 
   useEffect(() => {
     if (userProfile?.fullName) {
-      setDisplayNameState(userProfile.fullName);
+      const normalized = userProfile.fullName === 'Emergency Guest Civilian' ? 'Guest User' : userProfile.fullName;
+      setDisplayNameState(normalized);
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const remoteAvatar = (userProfile as any)?.avatarUrl;

@@ -105,7 +105,7 @@ export async function fetchNearbyRealShelters(
   }
 
   // Fallback: generate 3 realistic nearby PPS centres anchored around the user's real (lat, lon)
-  const areaLabel = placeName || 'Kawasan Semasa';
+  const areaLabel = placeName || 'Ipoh';
   const offsets = [
     {
       suffix: '1',
@@ -114,7 +114,7 @@ export async function fetchNearbyRealShelters(
       dLat: -0.0042,
       dLon: -0.0032,
       capTotal: 400,
-      phone: '+603-8064 2222'
+      phone: '+605-208 3333'
     },
     {
       suffix: '2',
@@ -123,7 +123,7 @@ export async function fetchNearbyRealShelters(
       dLat: 0.0051,
       dLon: -0.0048,
       capTotal: 350,
-      phone: '+603-8323 1396'
+      phone: '+605-545 1240'
     },
     {
       suffix: '3',
@@ -132,7 +132,7 @@ export async function fetchNearbyRealShelters(
       dLat: -0.0055,
       dLon: 0.0062,
       capTotal: 500,
-      phone: '+603-8051 8888'
+      phone: '+605-547 5631'
     }
   ];
 
@@ -146,7 +146,7 @@ export async function fetchNearbyRealShelters(
       nameBm: o.nameBm,
       area: areaLabel,
       distanceKm: dist,
-      walkMinutes: Math.max(4, Math.round(dist * 12.5)),
+      walkMinutes: Math.max(4, Math.round(dist * 12)),
       driveMinutes: Math.max(2, Math.round(dist * 2.5)),
       status: 'open',
       capacityCurrent: 0,

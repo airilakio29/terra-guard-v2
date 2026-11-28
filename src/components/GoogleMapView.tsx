@@ -169,26 +169,53 @@ export const GoogleMapView: React.FC<Props> = ({
   }, [ready, scenario.id, scenario.lat, scenario.lon, selectedShelter.id]);
 
   const L = LABELS[language];
-  const btn = (active: boolean): React.CSSProperties => ({
-    border: 'none', padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-    background: active ? 'var(--brand-primary)' : 'var(--bg-surface)', color: active ? 'var(--on-vivid)' : 'var(--text-primary)'
+  const pillBtn = (active: boolean): React.CSSProperties => ({
+    border: '1px solid',
+    borderColor: active ? 'var(--brand-primary)' : 'var(--border-subtle)',
+    padding: '6px 12px',
+    fontSize: 12,
+    fontWeight: 700,
+    borderRadius: '9999px',
+    cursor: 'pointer',
+    background: active ? 'var(--brand-primary)' : 'var(--bg-surface)',
+    color: active ? 'var(--on-vivid)' : 'var(--text-primary)',
+    boxShadow: 'var(--shadow-md)',
+    transition: 'all 150ms ease'
   });
 
   return (
     <>
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
       {ready && (
-        <div style={{
-          position: 'absolute', top: 10, left: 10, zIndex: 5, display: 'flex', gap: 8, flexWrap: 'wrap'
-        }}>
-          <div style={{ display: 'flex', borderRadius: 'var(--radius-xs)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border-subtle)' }}>
-            {(['roadmap', 'terrain', 'hybrid'] as MapKind[]).map(k => (
-              <button key={k} style={btn(mapKind === k)} onClick={() => setMapKind(k)}>{L[k]}</button>
-            ))}
-          </div>
-          <div style={{ borderRadius: 'var(--radius-xs)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border-subtle)' }}>
-            <button style={btn(traffic)} onClick={() => setTraffic(t => !t)}>🚦 {L.traffic}</button>
-          </div>
+        <div
+          className="map-layer-floating-pills"
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            zIndex: 5,
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap'
+          }}
+        >
+          {(['roadmap', 'terrain', 'hybrid'] as MapKind[]).map(k => (
+            <button
+              key={k}
+              type="button"
+              style={pillBtn(mapKind === k)}
+              onClick={() => setMapKind(k)}
+            >
+              {L[k]}
+            </button>
+          ))}
+          <button
+            type="button"
+            style={pillBtn(traffic)}
+            onClick={() => setTraffic(t => !t)}
+          >
+            {L.traffic}
+          </button>
         </div>
       )}
       {!ready && (
