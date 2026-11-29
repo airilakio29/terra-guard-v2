@@ -380,27 +380,52 @@ export const SettingsScreen: React.FC = () => {
                       borderColor: theme.preview.borderSubtle,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div 
-                        className="theme-card__preview-badge"
-                        style={{ backgroundColor: theme.preview.brandPrimary }}
-                      />
-                      <div 
-                        style={{ 
-                          width: '5px', 
-                          height: '5px', 
-                          borderRadius: '1px', 
-                          backgroundColor: theme.preview.accentColor 
-                        }} 
-                      />
-                    </div>
+                    {theme.preview.headerBar ? (
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '7px',
+                          borderRadius: '3px',
+                          backgroundColor: theme.preview.headerBar,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          padding: '0 3px',
+                          marginBottom: '2px'
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: '10px',
+                            height: '3px',
+                            borderRadius: '9999px',
+                            backgroundColor: theme.preview.accentColor
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div 
+                          className="theme-card__preview-badge"
+                          style={{ backgroundColor: theme.preview.brandPrimary }}
+                        />
+                        <div 
+                          style={{ 
+                            width: '5px', 
+                            height: '5px', 
+                            borderRadius: '9999px', 
+                            backgroundColor: theme.preview.accentColor 
+                          }} 
+                        />
+                      </div>
+                    )}
                     <div 
                       className="theme-card__preview-line"
                       style={{ backgroundColor: theme.preview.textPrimary }}
                     />
                     <div 
                       className="theme-card__preview-line theme-card__preview-line--short"
-                      style={{ backgroundColor: theme.colors['--text-muted'] }}
+                      style={{ backgroundColor: theme.preview.headerBar ? theme.preview.accentColor : theme.colors['--text-muted'] }}
                     />
                   </div>
                 </div>
