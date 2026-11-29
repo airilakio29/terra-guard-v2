@@ -17,6 +17,7 @@ interface Props {
   filter: 'all' | 'hazards' | 'shelters';
   language: 'en' | 'bm';
   recenterSignal: number;
+  zoomOffset?: number;
   youAreHere: string;
   onSelectShelter: (s: ShelterInfo) => void;
   onRoute: (r: RouteInfo | null) => void;
@@ -52,6 +53,7 @@ export const GoogleMapView: React.FC<Props> = ({
   filter,
   language,
   recenterSignal,
+  zoomOffset = 0,
   youAreHere,
   onSelectShelter,
   onRoute,
@@ -130,6 +132,13 @@ export const GoogleMapView: React.FC<Props> = ({
     mapRef.current.setZoom(15);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scenario.id, scenario.lat, scenario.lon, userPos.lat, userPos.lng, recenterSignal]);
+
+  // 3b. Respond to toolbar + / - zoom controls
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    const targetZoom = Math.min(20, Math.max(10, Math.round(15 + zoomOffset)));
+    mapRef.current.setZoom(targetZoom);
+  }, [ready, zoomOffset]);
 
   // 4. Render shelter markers & user GPS marker (AdvancedMarkerElement with classic Marker fallback)
   useEffect(() => {

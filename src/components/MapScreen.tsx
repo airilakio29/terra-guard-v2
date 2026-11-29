@@ -210,26 +210,22 @@ export const MapScreen: React.FC = () => {
           >
             <Crosshair size={16} />
           </button>
-          {!useGoogle && (
-            <>
-              <button
-                type="button"
-                className="map-ctrl-btn"
-                onClick={handleZoomIn}
-                title="Zoom In"
-              >
-                <Plus size={16} />
-              </button>
-              <button
-                type="button"
-                className="map-ctrl-btn"
-                onClick={handleZoomOut}
-                title="Zoom Out"
-              >
-                <Minus size={16} />
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            className="map-ctrl-btn"
+            onClick={handleZoomIn}
+            title="Zoom In"
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            type="button"
+            className="map-ctrl-btn"
+            onClick={handleZoomOut}
+            title="Zoom Out"
+          >
+            <Minus size={16} />
+          </button>
         </div>
       </div>
 
@@ -266,6 +262,7 @@ export const MapScreen: React.FC = () => {
             filter={filter}
             language={language}
             recenterSignal={recenterSignal}
+            zoomOffset={Math.round((zoomLevel - 1) * 3)}
             youAreHere={t.youAreHere}
             onSelectShelter={handleShelterClick}
             onRoute={setRoute}
