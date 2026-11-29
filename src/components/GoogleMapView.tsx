@@ -288,7 +288,7 @@ export const GoogleMapView: React.FC<Props> = ({
 
   return (
     <>
-      <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
+      <div ref={hostRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
       {ready && (
         <div className="map-layer-pills-bar" style={{ zIndex: 5 }}>
           {(['roadmap', 'terrain', 'hybrid'] as MapKind[]).map(k => (

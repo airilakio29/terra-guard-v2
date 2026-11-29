@@ -1374,6 +1374,8 @@ html, body {
 /* Map Canvas Container - FILLS THE FULL SCREEN HEIGHT */
 .map-viewport-frame {
   flex: 1;
+  min-height: 420px;
+  width: 100%;
   position: relative;
   background: var(--map-land);
   border-radius: var(--radius-none);
