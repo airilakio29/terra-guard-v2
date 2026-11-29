@@ -1,12 +1,31 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [
-    react(),
-    VitePWA({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const resolvedGoogleMapsKey = (
+    env.VITE_GOOGLE_MAPS_API_KEY ||
+    env.GOOGLE_MAPS_API_KEY ||
+    env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ||
+    env.VITE_GOOGLE_MAPS_KEY ||
+    process.env.VITE_GOOGLE_MAPS_API_KEY ||
+    process.env.GOOGLE_MAPS_API_KEY ||
+    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ||
+    ''
+  ).trim();
+
+  return {
+    envPrefix: ['VITE_', 'NEXT_PUBLIC_', 'GOOGLE_MAPS_'],
+    define: resolvedGoogleMapsKey
+      ? {
+          'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(resolvedGoogleMapsKey),
+        }
+      : undefined,
+    plugins: [
+      react(),
+      VitePWA({
       registerType: 'prompt',
       injectRegister: 'auto',
       includeAssets: [
@@ -159,9 +178,9 @@ export default defineConfig({
               },
             },
           },
-          // 5. Explicitly NEVER cache Firebase Auth, Firestore writes, or AI calls
+          // 5. Explicitly NEVER cache Firebase Auth, Firestore writes, Google Maps JS/Routes, or AI calls
           {
-            urlPattern: /^https:\/\/identitytoolkit\.googleapis\.com\/.*|^https:\/\/securetoken\.googleapis\.com\/.*|^https:\/\/firestore\.googleapis\.com\/.*|^https:\/\/generativelanguage\.googleapis\.com\/.*/i,
+            urlPattern: /^https:\/\/identitytoolkit\.googleapis\.com\/.*|^https:\/\/securetoken\.googleapis\.com\/.*|^https:\/\/firestore\.googleapis\.com\/.*|^https:\/\/generativelanguage\.googleapis\.com\/.*|^https:\/\/maps\.googleapis\.com\/.*|^https:\/\/routes\.googleapis\.com\/.*/i,
             handler: 'NetworkOnly',
           },
         ],
@@ -181,4 +200,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });
