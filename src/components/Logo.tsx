@@ -61,7 +61,7 @@ export const Logo: React.FC<LogoProps> = ({
   const effectiveAlt = alt || defaultAlt;
   const effectiveTitle = title || effectiveAlt;
 
-  // Header variant uses a slightly smaller compact badge wrapper
+  // Header variant uses a compact dark obsidian badge wrapper for crisp contrast on light themes
   const isHeader = variant === 'header';
   const isSplash = variant === 'splash' || withGlow;
 
@@ -69,15 +69,12 @@ export const Logo: React.FC<LogoProps> = ({
     <div
       className={`terra-logo-container terra-logo-container--${variant} ${isBadge ? 'terra-logo-container--badge' : ''} ${className}`}
       style={{
-        width: isBadge ? `${numericSize + (isHeader ? 6 : 12)}px` : `${numericSize}px`,
-        height: isBadge ? `${numericSize + (isHeader ? 6 : 12)}px` : `${numericSize}px`,
+        width: isBadge ? `${numericSize + (isHeader ? 8 : 14)}px` : `${numericSize}px`,
+        height: isBadge ? `${numericSize + (isHeader ? 8 : 14)}px` : `${numericSize}px`,
         ...style
       }}
       title={effectiveTitle}
     >
-      {/* Ambient breathing halo for splash screen */}
-      {isSplash && <div className="terra-logo-halo" aria-hidden />}
-
       <img
         src={logoSrc}
         srcSet="/logo.png 1x, /logo.png 2x"
