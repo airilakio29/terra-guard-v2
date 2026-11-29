@@ -117,6 +117,19 @@ export interface DoeStationRecord {
   distKm?: number;
 }
 
+export interface ChatActionPill {
+  id?: string;
+  label: string;
+  type: 'map' | 'sos' | 'call';
+  payload?: string;
+}
+
+export interface ChatFollowUp {
+  id: string;
+  label: string;
+  prompt: string;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
@@ -128,6 +141,9 @@ export interface ChatMessage {
   suggestions?: string[];
   source?: 'gemini' | 'offline';
   isStreaming?: boolean;
+  authority?: string;
+  actionPills?: ChatActionPill[];
+  followUps?: ChatFollowUp[];
   canRetry?: boolean;
   retryPrompt?: string;
   hotlines?: { name: string; number: string; purposeEn: string; purposeBm: string }[];
