@@ -52,6 +52,7 @@ export interface ThemeConfig {
     textPrimary: string;
     borderSubtle: string;
     accentColor: string;
+    headerBar?: string;
   };
   colors: ThemeColors;
   backgroundEffectId: BackgroundEffectId;
@@ -61,43 +62,44 @@ export interface ThemeConfig {
 export const DEFAULT_THEME_ID = 'terra-classic';
 
 export const THEME_REGISTRY: ThemeConfig[] = [
-  // ─── 1. Terra Classic (Light, Official Civic Default) ───────────────────────
+  // ─── 1. Perak Sejahtera (White, Obsidian Black & Royal Gold — Default) ──────
   {
     id: 'terra-classic',
-    nameEn: 'Terra Classic',
-    nameBm: 'Terra Klasik',
+    nameEn: 'Perak Sejahtera',
+    nameBm: 'Perak Sejahtera',
     mode: 'light',
-    descriptionEn: 'Calm high-contrast neutral palette where color is strictly semantic for emergency clarity.',
-    descriptionBm: 'Palet neutral berkontras tinggi yang tenang dengan warna semantik khusus untuk kejelasan kecemasan.',
+    descriptionEn: "Inspired by Perak's heritage — crisp white surfaces, obsidian ink, and royal gold accents.",
+    descriptionBm: 'Diinspirasikan daripada warisan Perak — permukaan putih bersih, dakwat hitam obsidian, dan aksen emas diraja.',
     preview: {
-      bgCanvas: '#F8FAFC',
+      bgCanvas: '#FAF9F6',
       bgSurface: '#FFFFFF',
-      brandPrimary: '#0284C7',
-      textPrimary: '#0F172A',
-      borderSubtle: '#E2E8F0',
-      accentColor: '#059669',
+      brandPrimary: '#CA8A04',
+      textPrimary: '#111827',
+      borderSubtle: '#E7E5E4',
+      accentColor: '#EAB308',
+      headerBar: '#111827',
     },
     colors: {
-      '--bg-canvas': '#F8FAFC',
+      '--bg-canvas': '#FAF9F6',
       '--bg-surface': '#FFFFFF',
-      '--bg-subtle': '#F8FAFC',
-      '--border-subtle': '#E2E8F0',
-      '--border-strong': '#CBD5E1',
-      '--text-primary': '#0F172A',
-      '--text-secondary': '#475569',
-      '--text-muted': '#64748B',
-      '--brand-primary': '#0284C7',
-      '--brand-hover': '#0369A1',
-      '--brand-surface': '#F0F9FF',
-      '--brand-border': '#BAE6FD',
+      '--bg-subtle': '#F5F4F0',
+      '--border-subtle': '#E7E5E4',
+      '--border-strong': '#D6D3D1',
+      '--text-primary': '#111827',
+      '--text-secondary': '#4B5563',
+      '--text-muted': '#6B7280',
+      '--brand-primary': '#CA8A04',
+      '--brand-hover': '#A16207',
+      '--brand-surface': '#FEFCE8',
+      '--brand-border': '#CA8A04',
     },
     backgroundEffectId: 'none',
     floatingEffect: {
-      type: 'droplets',
+      type: 'golden-leaves',
       direction: 'drift',
-      speed: 0.8,
+      speed: 0.75,
       opacity: 0.16,
-      colors: ['#0284C7', '#059669', '#38BDF8', '#94A3B8'],
+      colors: ['#CA8A04', '#EAB308', '#111827', '#A16207'],
     },
   },
 
@@ -228,7 +230,7 @@ export function applyTheme(
  * Find a theme config by ID, falling back to default
  */
 export function getThemeById(themeId: string): ThemeConfig {
-  if (themeId === 'default-slate') {
+  if (themeId === 'default-slate' || themeId === 'perak-sejahtera') {
     return THEME_REGISTRY[0];
   }
   return THEME_REGISTRY.find(t => t.id === themeId) || THEME_REGISTRY[0];
