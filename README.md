@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="public/logo.png" alt="Terra Guard V2 Logo" width="130" />
+  <img src="public/logo.png" alt="Terra Guard Logo" width="130" />
 </p>
 
-# Terra Guard V2 🇲🇾 — Citizen Disaster Companion
+# Terra Guard 🇲🇾 — Perak Citizen Disaster Companion
 
-> **Mobile-first, cognitive-de-escalation disaster monitoring and safety companion for everyday citizens (Sime Darby Hackathon Edition).**
+> **Mobile-first, civic-grade disaster monitoring and safety companion for Malaysian citizens in Perak (inspired by Apple Weather & Japan's NERV Disaster Prevention app).**
 
-**Terra Guard V2** is a complete civilian reimagining of the original *Terra Guard* concept. Unlike tactical command-center dashboards built for operators, **Terra Guard V2** is engineered for an ordinary person in acute distress asking:
+**Terra Guard** is a citizen-focused emergency companion engineered for everyday residents asking:
 1. *Am I safe right now?*
 2. *What do I need to do this exact second?*
 3. *Where is the nearest safe shelter?*
@@ -15,14 +15,12 @@
 
 ## ✨ Key Features
 
-- **⚡ Split-Second Risk Status**: Color/icon-based alert tiers (*All Clear*, *Flash Flood Advisory*, *Critical Evacuation Directive*) with plain-language instructions — zero confusing gauges or radar telemetry.
-- **🔐 Google Sign-In & Emergency Guest Access**: One-tap sign-in with Google (`GoogleAuthProvider`), redirect fallback for iOS standalone PWAs, password reset, and instant emergency guest access.
-- **⏳ Minimal Non-Blocking Splash**: Centered breathing logo and 120px × 3px sharp square indicator with full paint isolation and zero splash/login overlay.
-- **🗺️ Expansive Live Map**: Clean vector map displaying your live GPS location, real-time hazard polygons (with water depth readings), and open relief centers (PPS) with capacity meters and walking navigation routes.
-- **🤖 Zero-Typing AI Safety Assistant**: 1-tap pre-composed triage chips based on verified National Civil Defence (APM / NADMA / Bomba) protocols, with integrated **Web Speech API ("Read Aloud")** for hands-free audio guidance while moving.
-- **🎒 72-Hour Offline Survival Kit & Hotlines**: 100% offline checklist with local storage persistence and 1-tap direct dials to MERS 999, Bomba Dan Penyelamat, APM, and JKM Disaster Relief.
-- **🌐 Bilingual (EN / BM)**: Full instant toggle between English and Bahasa Melayu for all directives, checklists, and AI prompts.
-- **📱 Responsive & Ergonomic**: Desktop dashboard view (960px) + mobile-first thumb-reachable navigation.
+- **🎨 Perak Sejahtera Design System**: Semantic alert hierarchy (Safe Emerald, Advisory Amber, Critical Crimson) paired with three visual themes: **Perak Sejahtera** (Warm Off-White, Royal Perak Gold `#EAB308`, Obsidian Black `#111827`), **Monsoon Slate** (Dark Mode), and **Civic Daylight**.
+- **⚡ Dynamic Severity Hero Status**: Full-width severity hero banner with live pulsing indicators, consolidated GPS location strip, and evacuation radar where routes curve safely around active flood hazard zones.
+- **🗺️ Live Google Maps & Shelter Routing**: Full Google Maps JavaScript SDK integration (`Map`, `Terrain`, `Satellite`, and live `Traffic` layers), 3-tier walking route calculation (`DirectionsService` → `Routes API v2` → geometric fallback), live elevation telemetry, and instant vector map fallback when offline.
+- **🤖 Humane, Context-Aware Safety AI**: Natural 3-part conversational companion (EN & BM) that weaves in live location, rainfall, and DOE IPU telemetry, streams word-by-word with contextual thinking indicators, updates follow-up chips dynamically across multi-turn branches, and renders in-chat action pills (`Navigate to Shelter`, `Call TNB Careline 15454`, `Open Emergency SOS`).
+- **🆘 3-Second Hold-to-Activate SOS & 72-Hour Kit**: Tactile hold-to-activate SOS ring with live countdown and haptic feedback, locked GPS coordinate dispatch modal, and offline 72-hour survival checklist.
+- **🌐 Bilingual (EN / BM)**: Instant toggle between English and Bahasa Melayu across all advisories, telemetry, and conversational AI flows.
 
 ---
 
