@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Navigation,
   Phone,
@@ -21,7 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { ShelterInfo } from '../types';
 import { GoogleMapView, type RouteInfo } from './GoogleMapView';
-import { hasGoogleKey } from '../services/googleMaps';
+import { hasGoogleKey, resolveGoogleMapsKey } from '../services/googleMaps';
 import { getShelterMetrics } from '../data/geo';
 
 export const MapScreen: React.FC = () => {
@@ -30,6 +30,8 @@ export const MapScreen: React.FC = () => {
     currentScenario,
     selectedShelter,
     setSelectedShelter,
+    userLocation,
+    isGpsLocked,
     locateMe,
     locating,
     searchLocation,
@@ -44,8 +46,23 @@ export const MapScreen: React.FC = () => {
   const [isSheetMinimized, setIsSheetMinimized] = useState<boolean>(false);
   const [svgMapLayer, setSvgMapLayer] = useState<'map' | 'terrain' | 'satellite' | 'traffic'>('map');
 
+  const [keyReady, setKeyReady] = useState<boolean>(() => hasGoogleKey());
   const [googleError, setGoogleError] = useState<string | null>(null);
-  const useGoogle = hasGoogleKey() && !googleError;
+
+  useEffect(() => {
+    if (keyReady) return;
+    let active = true;
+    resolveGoogleMapsKey().then(k => {
+      if (active && k) {
+        setKeyReady(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [keyReady]);
+
+  const useGoogle = keyReady && !googleError;
   const [route, setRoute] = useState<RouteInfo | null>(null);
   const [elevation, setElevation] = useState<{ shelter: number | null; user: number | null }>({ shelter: 41, user: 43 });
   const [recenterSignal, setRecenterSignal] = useState(0);
@@ -79,7 +96,9 @@ export const MapScreen: React.FC = () => {
   const handleStartNavigation = () => {
     if (!selectedShelter) return;
     if (typeof selectedShelter.lat === 'number' && typeof selectedShelter.lon === 'number') {
-      const origin = `${currentScenario.lat},${currentScenario.lon}`;
+      const originLat = isGpsLocked && userLocation ? userLocation.lat : currentScenario.lat;
+      const originLon = isGpsLocked && userLocation ? userLocation.lon : currentScenario.lon;
+      const origin = `${originLat},${originLon}`;
       const dest = `${selectedShelter.lat},${selectedShelter.lon}`;
       window.open(
         `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=walking`,
@@ -241,6 +260,8 @@ export const MapScreen: React.FC = () => {
           <GoogleMapView
             scenario={currentScenario}
             userGrid={userCoord}
+            userLocation={userLocation}
+            isGpsLocked={isGpsLocked}
             selectedShelter={selectedShelter}
             filter={filter}
             language={language}

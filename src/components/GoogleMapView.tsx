@@ -11,6 +11,8 @@ export interface RouteInfo {
 interface Props {
   scenario: ScenarioData;
   userGrid: { x: number; y: number };
+  userLocation?: { lat: number; lon: number } | null;
+  isGpsLocked?: boolean;
   selectedShelter: ShelterInfo;
   filter: 'all' | 'hazards' | 'shelters';
   language: 'en' | 'bm';
@@ -37,13 +39,24 @@ const getVar = (name: string, fallback = '') => {
 const pill = (text: string, bg: string, fg: string, border = 'var(--border-subtle)') => {
   const el = document.createElement('div');
   el.textContent = text;
-  el.style.cssText = `background:${bg};color:${fg};border:1px solid ${border};border-radius:var(--radius-xs);padding:3px 9px;font:700 11px system-ui,sans-serif;white-space:nowrap;box-shadow:var(--shadow-sm);`;
+  el.style.cssText = `background:${bg};color:${fg};border:1px solid ${border};border-radius:var(--radius-full);padding:4px 10px;font:700 11px system-ui,sans-serif;white-space:nowrap;box-shadow:var(--shadow-md);cursor:pointer;`;
   return el;
 };
 
 export const GoogleMapView: React.FC<Props> = ({
-  scenario, userGrid, selectedShelter, filter, language, recenterSignal, youAreHere,
-  onSelectShelter, onRoute, onElevation, onFail
+  scenario,
+  userGrid,
+  userLocation,
+  isGpsLocked,
+  selectedShelter,
+  filter,
+  language,
+  recenterSignal,
+  youAreHere,
+  onSelectShelter,
+  onRoute,
+  onElevation,
+  onFail
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
@@ -52,23 +65,33 @@ export const GoogleMapView: React.FC<Props> = ({
   const [mapKind, setMapKind] = useState<MapKind>('roadmap');
   const [traffic, setTraffic] = useState(false);
 
-  const userPos = scenario.isLive
-    ? { lat: scenario.lat, lng: scenario.lon }
-    : toLatLng(scenario, userGrid.x, userGrid.y);
-  const center = { lat: scenario.lat, lng: scenario.lon };
+  const userPos = isGpsLocked && userLocation
+    ? { lat: userLocation.lat, lng: userLocation.lon }
+    : scenario.isLive
+      ? { lat: scenario.lat, lng: scenario.lon }
+      : toLatLng(scenario, userGrid.x, userGrid.y);
 
-  // 1. Create the map once
+  // 1. Initialize Google Map instance once
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         await loadGoogleMaps();
-        const { Map } = await google.maps.importLibrary('maps') as google.maps.MapsLibrary;
-        await google.maps.importLibrary('marker');
-        await google.maps.importLibrary('geometry');
+        const { Map } = (await google.maps.importLibrary('maps')) as google.maps.MapsLibrary;
+        try {
+          await google.maps.importLibrary('marker');
+        } catch {
+          // Fallback to standard Marker if AdvancedMarker library unavailable
+        }
+        try {
+          await google.maps.importLibrary('geometry');
+        } catch {
+          // Fallback to direct path if geometry library unavailable
+        }
         if (cancelled || !hostRef.current) return;
+
         mapRef.current = new Map(hostRef.current, {
-          center,
+          center: userPos,
           zoom: 15,
           mapId: 'DEMO_MAP_ID',
           disableDefaultUI: true,
@@ -78,30 +101,37 @@ export const GoogleMapView: React.FC<Props> = ({
         });
         setReady(true);
       } catch (e) {
-        onFail(e instanceof Error ? e.message : 'unknown');
+        const reason = e instanceof Error ? e.message : 'unknown';
+        console.warn('[GoogleMapView] Falling back to vector map:', reason);
+        onFail(reason);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. Map type + traffic layer
+  // 2. Map type (Map / Terrain / Satellite) + live Traffic layer toggle
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
     map.setMapTypeId(mapKind);
-    if (!trafficRef.current) trafficRef.current = new google.maps.TrafficLayer();
+    if (!trafficRef.current) {
+      trafficRef.current = new google.maps.TrafficLayer();
+    }
     trafficRef.current.setMap(traffic ? map : null);
   }, [ready, mapKind, traffic]);
 
-  // 3. Recenter when live coordinates change or user taps recenter
+  // 3. Recenter when live coordinates / GPS lock change or user taps Recenter
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    mapRef.current.panTo({ lat: scenario.lat, lng: scenario.lon });
+    mapRef.current.panTo(userPos);
     mapRef.current.setZoom(15);
-  }, [ready, scenario.id, scenario.lat, scenario.lon, recenterSignal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, scenario.id, scenario.lat, scenario.lon, userPos.lat, userPos.lng, recenterSignal]);
 
-  // 4. Hazards, shelters, user marker
+  // 4. Render shelter markers & user GPS marker (AdvancedMarkerElement with classic Marker fallback)
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -109,101 +139,163 @@ export const GoogleMapView: React.FC<Props> = ({
 
     const safeColor = getVar('--safe-accent');
     const brandColor = getVar('--brand-primary');
-
-    // Hazard layer removed from map per user request
-
+    const hasAdvancedMarker = Boolean(google.maps.marker?.AdvancedMarkerElement);
 
     if (filter === 'all' || filter === 'shelters') {
       scenario.shelters.forEach(s => {
         const sel = s.id === selectedShelter.id;
-        const shortName = s.name.length > 18 ? s.name.slice(0, 16) + '…' : s.name;
-        const m = new google.maps.marker.AdvancedMarkerElement({
-          map, position: toLatLng(scenario, s.coords.x, s.coords.y, s.lat, s.lon),
-          content: pill(`🏠 ${shortName} (${s.capacityCurrent}/${s.capacityTotal})`, sel ? brandColor : safeColor, 'var(--on-vivid)', 'var(--on-vivid)'),
-          title: `${s.name} (${s.capacityCurrent}/${s.capacityTotal} cap)`,
-          zIndex: sel ? 10 : 1
+        const pos = toLatLng(scenario, s.coords.x, s.coords.y, s.lat, s.lon);
+        const shortName = s.name.length > 20 ? s.name.slice(0, 18) + '…' : s.name;
+
+        if (hasAdvancedMarker) {
+          try {
+            const m = new google.maps.marker.AdvancedMarkerElement({
+              map,
+              position: pos,
+              content: pill(
+                `${shortName} (${s.capacityCurrent}/${s.capacityTotal})`,
+                sel ? brandColor : safeColor,
+                'var(--on-vivid)',
+                'var(--on-vivid)'
+              ),
+              title: `${s.name} (${s.capacityCurrent}/${s.capacityTotal} cap)`,
+              zIndex: sel ? 10 : 2
+            });
+            m.addListener('gmp-click', () => onSelectShelter(s));
+            cleanups.push(() => {
+              m.map = null;
+            });
+            return;
+          } catch {
+            // Fall through to standard Marker
+          }
+        }
+
+        const classicMarker = new google.maps.Marker({
+          map,
+          position: pos,
+          title: `${s.name} (${s.capacityCurrent}/${s.capacityTotal})`,
+          label: {
+            text: shortName,
+            color: getVar('--on-vivid'),
+            fontWeight: '700',
+            fontSize: '11px'
+          },
+          zIndex: sel ? 10 : 2
         });
-        m.addListener('gmp-click', () => onSelectShelter(s));
-        cleanups.push(() => { m.map = null; });
+        const listener = classicMarker.addListener('click', () => onSelectShelter(s));
+        cleanups.push(() => {
+          listener.remove();
+          classicMarker.setMap(null);
+        });
       });
     }
 
-    const me = new google.maps.marker.AdvancedMarkerElement({
-      map, position: userPos, content: pill(`📍 ${youAreHere}`, 'var(--text-primary)', 'var(--text-inverse)', brandColor), zIndex: 20
-    });
-    cleanups.push(() => { me.map = null; });
+    // User GPS Marker
+    if (hasAdvancedMarker) {
+      try {
+        const me = new google.maps.marker.AdvancedMarkerElement({
+          map,
+          position: userPos,
+          content: pill(youAreHere, 'var(--text-primary)', 'var(--text-inverse)', brandColor),
+          zIndex: 20
+        });
+        cleanups.push(() => {
+          me.map = null;
+        });
+      } catch {
+        const meClassic = new google.maps.Marker({
+          map,
+          position: userPos,
+          title: youAreHere,
+          zIndex: 20
+        });
+        cleanups.push(() => {
+          meClassic.setMap(null);
+        });
+      }
+    } else {
+      const meClassic = new google.maps.Marker({
+        map,
+        position: userPos,
+        title: youAreHere,
+        zIndex: 20
+      });
+      cleanups.push(() => {
+        meClassic.setMap(null);
+      });
+    }
 
     return () => cleanups.forEach(fn => fn());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, scenario, filter, selectedShelter.id, language, youAreHere]);
+  }, [ready, scenario, filter, selectedShelter.id, language, youAreHere, userPos.lat, userPos.lng]);
 
-  // 5. Real walking route + elevation to the selected shelter
+  // 5. Walking route polyline + elevation telemetry to selected shelter
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map) return;
+    if (!ready || !map || !selectedShelter) return;
     let cancelled = false;
     let line: google.maps.Polyline | null = null;
     const dest = toLatLng(scenario, selectedShelter.coords.x, selectedShelter.coords.y, selectedShelter.lat, selectedShelter.lon);
-    const routeColor = getVar('--map-route');
+    const routeColor = getVar('--map-route') || getVar('--safe-accent');
 
     fetchWalkRoute(userPos, dest)
       .then(r => {
         if (cancelled) return;
+        const decodedPath =
+          r.path && r.path.length > 0
+            ? r.path
+            : r.encodedPolyline && google.maps.geometry?.encoding
+              ? google.maps.geometry.encoding.decodePath(r.encodedPolyline)
+              : [userPos, dest];
+
         line = new google.maps.Polyline({
-          map, path: google.maps.geometry.encoding.decodePath(r.encodedPolyline),
-          strokeColor: routeColor, strokeWeight: 6, strokeOpacity: 0.9
+          map,
+          path: decodedPath,
+          strokeColor: routeColor,
+          strokeWeight: 5,
+          strokeOpacity: 0.92
         });
         onRoute({ meters: r.meters, seconds: r.seconds });
       })
-      .catch(() => { if (!cancelled) onRoute(null); });
+      .catch(() => {
+        if (!cancelled) onRoute(null);
+      });
 
-    google.maps.importLibrary('elevation').then(lib => {
-      const { ElevationService } = lib as google.maps.ElevationLibrary;
-      return new ElevationService().getElevationForLocations({ locations: [dest, userPos] });
-    }).then(res => {
-      if (!cancelled) onElevation(res.results[0]?.elevation ?? null, res.results[1]?.elevation ?? null);
-    }).catch(() => { if (!cancelled) onElevation(null, null); });
+    google.maps
+      .importLibrary('elevation')
+      .then(lib => {
+        const { ElevationService } = lib as google.maps.ElevationLibrary;
+        return new ElevationService().getElevationForLocations({ locations: [dest, userPos] });
+      })
+      .then(res => {
+        if (!cancelled) {
+          onElevation(res.results?.[0]?.elevation ?? null, res.results?.[1]?.elevation ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) onElevation(null, null);
+      });
 
-    return () => { cancelled = true; line?.setMap(null); };
+    return () => {
+      cancelled = true;
+      line?.setMap(null);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, scenario.id, scenario.lat, scenario.lon, selectedShelter.id]);
+  }, [ready, scenario.id, scenario.lat, scenario.lon, selectedShelter.id, userPos.lat, userPos.lng]);
 
   const L = LABELS[language];
-  const pillBtn = (active: boolean): React.CSSProperties => ({
-    border: '1px solid',
-    borderColor: active ? 'var(--brand-primary)' : 'var(--border-subtle)',
-    padding: '6px 12px',
-    fontSize: 12,
-    fontWeight: 700,
-    borderRadius: '9999px',
-    cursor: 'pointer',
-    background: active ? 'var(--brand-primary)' : 'var(--bg-surface)',
-    color: active ? 'var(--on-vivid)' : 'var(--text-primary)',
-    boxShadow: 'var(--shadow-md)',
-    transition: 'all 150ms ease'
-  });
 
   return (
     <>
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
       {ready && (
-        <div
-          className="map-layer-floating-pills"
-          style={{
-            position: 'absolute',
-            top: 12,
-            left: 12,
-            zIndex: 5,
-            display: 'flex',
-            gap: 6,
-            flexWrap: 'wrap'
-          }}
-        >
+        <div className="map-layer-pills-bar" style={{ zIndex: 5 }}>
           {(['roadmap', 'terrain', 'hybrid'] as MapKind[]).map(k => (
             <button
               key={k}
               type="button"
-              style={pillBtn(mapKind === k)}
+              className={`map-floating-layer-pill ${mapKind === k ? 'active' : ''}`}
               onClick={() => setMapKind(k)}
             >
               {L[k]}
@@ -211,7 +303,7 @@ export const GoogleMapView: React.FC<Props> = ({
           ))}
           <button
             type="button"
-            style={pillBtn(traffic)}
+            className={`map-floating-layer-pill ${traffic ? 'active' : ''}`}
             onClick={() => setTraffic(t => !t)}
           >
             {L.traffic}
@@ -219,7 +311,17 @@ export const GoogleMapView: React.FC<Props> = ({
         </div>
       )}
       {!ready && (
-        <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center',
+            color: 'var(--text-muted)',
+            fontSize: 13,
+            fontWeight: 600
+          }}
+        >
           {language === 'bm' ? 'Memuatkan Google Maps…' : 'Loading Google Maps…'}
         </div>
       )}
