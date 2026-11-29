@@ -1,9 +1,9 @@
 // Live weather, Official Malaysia DOE APIMS telemetry, and River Discharge telemetry
 import type { LiveWeather, IpuCategory } from '../types';
 import { fetchDoeApimsTelemetry } from './apims';
+import { resolveGoogleMapsKey } from './googleMaps';
 
 const API_KEY = import.meta.env.VITE_OPENWEATHER_API_KEY as string | undefined;
-const GOOGLE_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const BASE = 'https://api.openweathermap.org';
 
 // Always return true because we have robust native Open-Meteo + official DOE APIMS fallbacks
@@ -199,16 +199,20 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
   // Run official Malaysian DOE APIMS in parallel with weather and flood models
   const apimsPromise = fetchDoeApimsTelemetry(lat, lon).catch(() => null);
 
-  const googleAirPromise = GOOGLE_KEY
-    ? fetch(`https://airquality.googleapis.com/v1/currentConditions:lookup?key=${GOOGLE_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          location: { latitude: lat, longitude: lon },
-          extraComputations: ['LOCAL_AQI', 'POLLUTANT_CONCENTRATION']
-        })
-      }).catch(() => null)
-    : Promise.resolve(null);
+  const googleAirPromise = resolveGoogleMapsKey()
+    .then(gKey =>
+      gKey
+        ? fetch(`https://airquality.googleapis.com/v1/currentConditions:lookup?key=${encodeURIComponent(gKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              location: { latitude: lat, longitude: lon },
+              extraComputations: ['LOCAL_AQI', 'POLLUTANT_CONCENTRATION']
+            })
+          })
+        : null
+    )
+    .catch(() => null);
 
   let placeName = 'Ipoh';
   let districtArea = 'Perak, Malaysia';
