@@ -1,21 +1,26 @@
-import type { Language, ScenarioData, ShelterInfo, LiveWeather } from '../types';
+import type { Language, ScenarioData, ShelterInfo, LiveWeather, ChatActionPill, ChatFollowUp } from '../types';
 import { 
-  buildEnrichedTriageReply, 
-  detectTriageIntent, 
+  buildHumaneSafetyReply,
+  detectDetailedIntent, 
   VERIFIED_EMERGENCY_HOTLINES 
 } from '../data/triageProtocols';
 
 const GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
+const GROQ_KEY = import.meta.env.VITE_GROQ_API_KEY as string | undefined;
 
-export const hasGeminiKey = () => Boolean(GEMINI_KEY);
+export const hasGeminiKey = () => Boolean(GEMINI_KEY || GROQ_KEY);
 
 export interface SafetyAiReply {
   title: string;
+  humaneText: string;
+  authority: string;
+  actionPills: ChatActionPill[];
+  followUps: ChatFollowUp[];
+  source: 'gemini' | 'offline';
   verificationSummary?: string;
   sourcesChecked?: string[];
   steps: string[];
   suggestions: string[];
-  source: 'gemini' | 'offline';
   hotlines?: { name: string; number: string; purposeEn: string; purposeBm: string }[];
   canRetry?: boolean;
   retryPrompt?: string;
@@ -41,49 +46,49 @@ export function getCacheKey(text: string, lang: Language, scenarioId: string): s
 
 /**
  * Prefetches and caches verified triage answers for the current language and scenario.
- * Ensures triage chips always respond with 0ms delay.
  */
 export function prefetchTriageCache(_lang: Language, scenario: ScenarioData, selectedShelter: ShelterInfo) {
   const keys: Array<'pack' | 'drive' | 'power' | 'trapped'> = ['pack', 'drive', 'power', 'trapped'];
   for (const k of keys) {
-    const enReply = buildEnrichedTriageReply(k, 'en', scenario, selectedShelter);
-    const bmReply = buildEnrichedTriageReply(k, 'bm', scenario, selectedShelter);
+    const enHumane = buildHumaneSafetyReply(k, 'en', scenario, selectedShelter, null);
+    const bmHumane = buildHumaneSafetyReply(k, 'bm', scenario, selectedShelter, null);
+
+    const enReply: SafetyAiReply = {
+      title: enHumane.title,
+      humaneText: enHumane.humaneText,
+      authority: enHumane.authority,
+      actionPills: enHumane.actionPills,
+      followUps: enHumane.followUps,
+      source: 'offline',
+      steps: [enHumane.humaneText],
+      suggestions: enHumane.followUps.map(f => f.prompt),
+      hotlines: VERIFIED_EMERGENCY_HOTLINES
+    };
+
+    const bmReply: SafetyAiReply = {
+      title: bmHumane.title,
+      humaneText: bmHumane.humaneText,
+      authority: bmHumane.authority,
+      actionPills: bmHumane.actionPills,
+      followUps: bmHumane.followUps,
+      source: 'offline',
+      steps: [bmHumane.humaneText],
+      suggestions: bmHumane.followUps.map(f => f.prompt),
+      hotlines: VERIFIED_EMERGENCY_HOTLINES
+    };
 
     replyCache.set(getCacheKey(k, 'en', scenario.id), enReply);
     replyCache.set(getCacheKey(k, 'bm', scenario.id), bmReply);
-
-    // Common query variants
-    if (k === 'pack') {
-      replyCache.set(getCacheKey('what to pack right now', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('what should i pack right now', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('apa yang patut saya kemas sekarang', 'bm', scenario.id), bmReply);
-      replyCache.set(getCacheKey('apa patut dikemas', 'bm', scenario.id), bmReply);
-    } else if (k === 'drive') {
-      replyCache.set(getCacheKey('can i drive through water', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('can i drive my car through water', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('bolehkah saya pandu kereta redah air', 'bm', scenario.id), bmReply);
-      replyCache.set(getCacheKey('boleh pandu kereta redah air', 'bm', scenario.id), bmReply);
-    } else if (k === 'power') {
-      replyCache.set(getCacheKey('should i switch off the main breaker', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('electrical safety', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('perlukah saya tutup suis utama elektrik', 'bm', scenario.id), bmReply);
-      replyCache.set(getCacheKey('keselamatan elektrik', 'bm', scenario.id), bmReply);
-    } else if (k === 'trapped') {
-      replyCache.set(getCacheKey('what if water enters my house', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('trapped inside', 'en', scenario.id), enReply);
-      replyCache.set(getCacheKey('apa tindakan jika air masuk rumah', 'bm', scenario.id), bmReply);
-      replyCache.set(getCacheKey('terperangkap dalam rumah', 'bm', scenario.id), bmReply);
-    }
   }
 }
 
 /**
  * Detects if the user query was phrased in Bahasa Melayu or English.
  */
-function detectQueryLanguage(text: string, fallback: Language): Language {
+export function detectQueryLanguage(text: string, fallback: Language): Language {
   const lower = text.toLowerCase();
-  const bmWords = /\b(ada|adakah|banjir|ke|di|dekat|kat|macam|mana|apa|boleh|tak|tidak|perlu|patut|saya|kami|rumah|air|naik|jalan|kereta|selamat|sekarang|hari|ini|tolong|bantuan|sungai|hujan|kemas|suis|tutup)\b/;
-  const enWords = /\b(is|are|there|flood|flooding|in|at|near|what|how|can|should|my|house|water|rising|safe|now|today|help|shelter|drive|pack|power|breaker)\b/;
+  const bmWords = /\b(hai|helo|salam|assalamualaikum|apa|khabar|terima\s+kasih|baik|faham|ada|adakah|banjir|ke|di|dekat|kat|macam|mana|boleh|tak|tidak|perlu|patut|saya|kami|rumah|air|naik|jalan|kereta|selamat|sekarang|hari|ini|tolong|bantuan|sungai|hujan|cuaca|kemas|suis|tutup|lantai|basah|fius|siapa|awak|anda)\b/;
+  const enWords = /\b(hi|hello|hey|morning|evening|thanks|thank|is|are|there|flood|flooding|in|at|near|what|how|can|should|my|house|water|rising|safe|now|today|help|shelter|drive|pack|power|breaker|floor|wet|fuse|weather|rain|who|you)\b/;
   const bmMatch = bmWords.test(lower);
   const enMatch = enWords.test(lower);
   if (bmMatch && !enMatch) return 'bm';
@@ -92,53 +97,52 @@ function detectQueryLanguage(text: string, fallback: Language): Language {
 }
 
 /**
- * Instant local responder for one-tap triage chips.
- * Returns immediately (<10ms) with zero network calls and zero model calls.
+ * Instant local responder with humane, empathetic context-aware replies.
  */
 export function getInstantTriageReply(
   userText: string,
   ctx: SafetyAiContext
 ): SafetyAiReply | null {
-  const intent = detectTriageIntent(userText);
-  if (!intent) return null;
-
   const effectiveLang = detectQueryLanguage(userText, ctx.language);
-  const cacheKey = getCacheKey(userText, effectiveLang, ctx.scenario.id);
-  const cached = replyCache.get(cacheKey);
-  if (cached) return cached;
-
-  const reply = buildEnrichedTriageReply(intent, effectiveLang, ctx.scenario, ctx.selectedShelter);
-  replyCache.set(cacheKey, reply);
-  return reply;
+  const humane = buildHumaneSafetyReply(userText, effectiveLang, ctx.scenario, ctx.selectedShelter, ctx.weather);
+  return {
+    title: humane.title,
+    humaneText: humane.humaneText,
+    authority: humane.authority,
+    actionPills: humane.actionPills,
+    followUps: humane.followUps,
+    source: 'offline',
+    verificationSummary: humane.authority,
+    steps: [humane.humaneText],
+    suggestions: humane.followUps.map(f => f.prompt),
+    hotlines: VERIFIED_EMERGENCY_HOTLINES
+  };
 }
 
 /**
- * Fallback emergency response using local verified protocols when network/model fails or times out.
+ * Fallback emergency response using the smart intent-aware local engine.
  */
 export function buildLocalFallbackReply(
   userText: string,
   ctx: SafetyAiContext,
   isTimeout: boolean = false
 ): SafetyAiReply {
-  const intent = detectTriageIntent(userText) || 'trapped';
   const effectiveLang = detectQueryLanguage(userText, ctx.language);
-  const base = buildEnrichedTriageReply(intent, effectiveLang, ctx.scenario, ctx.selectedShelter);
-
-  const timeoutNoteEn = isTimeout 
-    ? '⚠️ Network timeout (7s): Showing verified Civil Defence protocol immediately for your safety.' 
-    : 'ℹ️ Offline mode: Displaying verified National Civil Defence protocol.';
-  const timeoutNoteBm = isTimeout 
-    ? '⚠️ Sambungan terputus (7s): Menampilkan protokol Pertahanan Awam yang disahkan serta-merta demi keselamatan anda.' 
-    : 'ℹ️ Mod luar talian: Memaparkan protokol sah Pertahanan Awam Kebangsaan.';
+  const humane = buildHumaneSafetyReply(userText, effectiveLang, ctx.scenario, ctx.selectedShelter, ctx.weather);
 
   return {
-    ...base,
-    title: effectiveLang === 'bm' ? base.title : base.title,
-    verificationSummary: (effectiveLang === 'bm' ? timeoutNoteBm : timeoutNoteEn) + ' ' + (base.verificationSummary || ''),
-    canRetry: true,
-    retryPrompt: userText,
+    title: humane.title,
+    humaneText: humane.humaneText,
+    authority: humane.authority,
+    actionPills: humane.actionPills,
+    followUps: humane.followUps,
+    verificationSummary: humane.authority,
+    canRetry: isTimeout,
+    retryPrompt: isTimeout ? userText : undefined,
     hotlines: VERIFIED_EMERGENCY_HOTLINES,
-    source: 'offline'
+    source: 'offline',
+    steps: [humane.humaneText],
+    suggestions: humane.followUps.map(f => f.prompt)
   };
 }
 
@@ -148,16 +152,52 @@ export interface StreamCallbacks {
 }
 
 /**
+ * Builds the dynamic conversational system prompt containing live app telemetry.
+ */
+function buildDynamicSystemPrompt(ctx: SafetyAiContext, effectiveLang: Language): string {
+  const isBm = effectiveLang === 'bm';
+  const shelter = ctx.selectedShelter;
+  const shelterName = isBm && shelter.nameBm ? shelter.nameBm : shelter.name;
+  const riskLabel = ctx.scenario.riskLevel === 'danger'
+    ? 'Critical Warning (Flash Flood Alert)'
+    : ctx.scenario.riskLevel === 'advisory'
+      ? 'Advisory Alert (Heavy Rain)'
+      : 'Safe Condition';
+
+  const rainMm = ctx.weather
+    ? `${ctx.weather.rain24hMm.toFixed(1)} mm`
+    : ctx.scenario.riskLevel === 'safe' ? '6 mm' : ctx.scenario.riskLevel === 'advisory' ? '44 mm' : '92 mm';
+  const weatherCondition = ctx.weather?.description || (ctx.scenario.riskLevel === 'safe' ? 'Partly cloudy' : 'Heavy rain');
+  const tempStr = ctx.weather ? `${Math.round(ctx.weather.tempC)}°C` : '28°C';
+  const ipuStr = ctx.weather ? `${ctx.weather.ipuIndex} (${ctx.weather.ipuCategory})` : '52 (Moderate)';
+
+  return `You are Terra Guard, a warm, calm, and intelligent Malaysian citizen disaster companion for Perak.
+Language: Respond strictly in ${isBm ? 'natural Malaysian Bahasa Melayu (BM)' : 'natural, clear English (EN)'} matching the user's message.
+
+LIVE TELEMETRY CONTEXT:
+- Location: ${ctx.scenario.locationName} (${ctx.scenario.locationArea})
+- Current Alert Level: ${riskLabel}
+- Weather Condition: ${weatherCondition}, Temperature: ${tempStr}, 24h Rainfall Forecast: ${rainMm}
+- Air Quality (DOE IPU): ${ipuStr}
+- Nearest Verified Shelter (PPS): ${shelterName} (${shelter.distanceKm} km away, ~${shelter.walkMinutes} min walk, Capacity: ${shelter.capacityCurrent}/${shelter.capacityTotal}, Address: ${shelter.address}, Phone: ${shelter.phone})
+- Emergency Hotlines: MERS 999, Bomba 994, TNB Careline 15454, JKM 15999.
+
+CRITICAL INSTRUCTIONS:
+1. Respond naturally, warmly, and concisely like a real human civil defence responder — NEVER dump a rigid SOP form unless the user asks a safety procedure question.
+2. MATCH THE USER'S INTENT:
+   - If the user says "hi", "hello", "hey", "salam", or a casual greeting: greet them warmly, briefly mention their current local status in ${ctx.scenario.locationName} (${riskLabel}, ${weatherCondition.toLowerCase()}), and ask how you can help. Do NOT dump evacuation steps or ask about indoor flood water levels during Safe Condition.
+   - If the user says "thanks", "ok", or "terima kasih": reply warmly and briefly.
+   - If the user asks a specific question (weather, shelter, breaker/electricity, driving, packing): answer their exact question using the live telemetry above.
+3. FORMATTING:
+   - Only use bullet points (• **Lead Title:** description) when giving multi-step safety instructions or structured facts.
+   - NEVER output raw double colons (::).
+   - Keep responses under 180 words.`;
+}
+
+/**
  * High-performance Safety AI Streamer:
- * 1. Checks memory/triage cache (<5ms).
- * 2. If it's a verified triage query, resolves immediately from local bundled content with 0 model calls.
- * 3. For follow-ups and free text:
- *    - Uses trimmed prompt (<200 tokens) with active shelter data.
- *    - Strict 6 to 8 second timeout (7000ms) with AbortController.
- *    - Fastest suitable Gemini flash models.
- *    - Streams response chunks in real-time.
- *    - Fires `onFirstSentence` as soon as the first sentence terminator appears so Read Aloud begins immediately.
- *    - Gracefully falls back to local emergency protocol with a retry button on timeout.
+ * Connects to Gemini (or Groq if configured) with full conversation memory and live telemetry,
+ * and gracefully falls back to the smart intent-aware local engine when offline or unconfigured.
  */
 export async function askSafetyAiStreaming(
   userText: string,
@@ -168,184 +208,191 @@ export async function askSafetyAiStreaming(
   const effectiveLang = detectQueryLanguage(userText, ctx.language);
   const isBm = effectiveLang === 'bm';
 
-  // 1. Check instant triage interceptor (0ms delay)
-  const instantReply = getInstantTriageReply(userText, ctx);
-  if (instantReply) {
+  // 1. If offline or no LLM API key configured, use the smart intent-aware local engine
+  if ((!GEMINI_KEY && !GROQ_KEY) || !navigator.onLine) {
+    const fallback = buildLocalFallbackReply(userText, ctx, false);
     if (callbacks?.onChunk) {
-      callbacks.onChunk(instantReply.title, instantReply.title);
+      callbacks.onChunk(fallback.humaneText, fallback.humaneText);
     }
     if (callbacks?.onFirstSentence) {
-      const firstSentence = instantReply.steps[0] || instantReply.title;
-      callbacks.onFirstSentence(firstSentence);
+      callbacks.onFirstSentence(fallback.humaneText.split('\n')[0]);
     }
-    return instantReply;
+    return fallback;
   }
 
-  // 2. Check cache for repeated query
-  const cacheKey = getCacheKey(userText, effectiveLang, ctx.scenario.id);
-  const cached = replyCache.get(cacheKey);
-  if (cached) {
-    if (callbacks?.onChunk) callbacks.onChunk(cached.title, cached.title);
-    if (callbacks?.onFirstSentence && cached.steps[0]) {
-      callbacks.onFirstSentence(cached.steps[0]);
-    }
-    return cached;
-  }
+  const systemInstruction = buildDynamicSystemPrompt(ctx, effectiveLang);
+  const humaneTemplate = buildHumaneSafetyReply(userText, effectiveLang, ctx.scenario, ctx.selectedShelter, ctx.weather);
+  const detailedIntent = detectDetailedIntent(userText);
 
-  // 3. If offline or no Gemini key, return verified local guidance immediately
-  if (!GEMINI_KEY || !navigator.onLine) {
-    return buildLocalFallbackReply(userText, ctx, false);
-  }
+  // Filter recent conversation history (up to last 6 turns) for multi-turn context memory
+  const recentHistory = history
+    .filter(h => h.text && h.text.trim().length > 0)
+    .slice(-6);
 
-  // 4. Compact, ultra-fast system prompt (<200 tokens)
-  const shelter = ctx.selectedShelter;
-  const shelterContext = `Verified Evacuation Point (PPS): ${isBm && shelter.nameBm ? shelter.nameBm : shelter.name} (${shelter.distanceKm}km, ~${shelter.walkMinutes}m walk, Capacity: ${shelter.capacityCurrent}/${shelter.capacityTotal}, Address: ${shelter.address}, Phone: ${shelter.phone})`;
-  const weatherBrief = ctx.weather ? `Weather: ${ctx.weather.description}, Temp: ${Math.round(ctx.weather.tempC)}°C, Rain 24h: ${ctx.weather.rain24hMm.toFixed(1)}mm, IPU: ${ctx.weather.ipuIndex}` : '';
-
-  const systemInstruction = `You are Terra Guard, Malaysia's official citizen disaster safety AI companion.
-Language: Respond strictly in ${isBm ? 'Malaysian Bahasa Melayu (BM)' : 'clear, concise English'}.
-Current Scenario: ${ctx.scenario.locationName} (${ctx.scenario.riskLevel.toUpperCase()}).
-${shelterContext}
-${weatherBrief}
-
-RULES:
-1. Provide actionable emergency advice in 3-4 short numbered steps.
-2. NEVER invent fake evacuation shelters, fake road closures, or unverified phone numbers. Always use the verified shelter above.
-3. For life-threatening emergencies, advise calling MERS 999 or Bomba 994 immediately.
-4. Keep response under 350 words. Be direct, calm, and practical.`;
-
-  // Filter history to last 3 messages to avoid prompt bloating
-  const trimmedHistory = history.slice(-3).map(h => ({
-    role: h.sender === 'user' ? 'user' : 'model',
-    parts: [{ text: h.text }]
-  }));
-
-  const contents = [
-    ...trimmedHistory,
-    { role: 'user', parts: [{ text: userText }] }
-  ];
-
-  // Fast models cascade: production flash models for maximum responsiveness
-  const models = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
-
-  for (const model of models) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000); // 7.0s strict timeout
-
+  // 2. If Groq API key is configured and Gemini key is not
+  if (GROQ_KEY && !GEMINI_KEY) {
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${GEMINI_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents,
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 512
-            }
-          })
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${GROQ_KEY}`
+        },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          temperature: 0.3,
+          max_tokens: 450,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            ...recentHistory.map(h => ({
+              role: h.sender === 'user' ? 'user' : 'assistant',
+              content: h.text
+            })),
+            { role: 'user', content: userText }
+          ]
+        })
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        console.error(`[SafetyAI] Groq API error (${response.status}):`, errBody);
+      } else {
+        const data = await response.json();
+        const text = (data?.choices?.[0]?.message?.content || '').trim().replace(/::+/g, ':');
+        if (text) {
+          if (callbacks?.onChunk) callbacks.onChunk(text, text);
+          return {
+            title: humaneTemplate.title,
+            humaneText: text,
+            authority: humaneTemplate.authority,
+            actionPills: humaneTemplate.actionPills,
+            followUps: humaneTemplate.followUps,
+            source: 'gemini',
+            steps: [text],
+            suggestions: humaneTemplate.followUps.map(f => f.prompt),
+            hotlines: VERIFIED_EMERGENCY_HOTLINES
+          };
         }
-      );
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok || !response.body) {
-        continue;
       }
+    } catch (err) {
+      console.error('[SafetyAI] Groq request failed, falling back to local engine:', err);
+    }
+  }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-      let accumulatedText = '';
-      let firstSentenceSpoken = false;
+  // 3. Gemini Streaming API with Conversation Memory
+  if (GEMINI_KEY) {
+    const contents = [
+      ...recentHistory.map(h => ({
+        role: h.sender === 'user' ? 'user' : 'model',
+        parts: [{ text: h.text }]
+      })),
+      { role: 'user', parts: [{ text: userText }] }
+    ];
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
+    for (const model of models) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7500);
 
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('data: ')) {
-            const jsonStr = trimmed.slice(6).trim();
-            if (jsonStr === '[DONE]') continue;
-            try {
-              const data = JSON.parse(jsonStr);
-              const partText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-              if (partText) {
-                accumulatedText += partText;
-                if (callbacks?.onChunk) {
-                  callbacks.onChunk(partText, accumulatedText);
-                }
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${GEMINI_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents,
+              generationConfig: {
+                temperature: 0.3,
+                maxOutputTokens: 480
+              }
+            })
+          }
+        );
 
-                // Check for first sentence for Early Read Aloud
-                if (!firstSentenceSpoken && callbacks?.onFirstSentence) {
-                  const match = accumulatedText.match(/^([^\n.!?]+[.!?\n])/);
-                  if (match && match[1].trim().length > 10) {
-                    firstSentenceSpoken = true;
-                    callbacks.onFirstSentence(match[1].trim());
+        clearTimeout(timeoutId);
+
+        if (!response.ok || !response.body) {
+          const errText = await response.text().catch(() => '');
+          console.error(`[SafetyAI] Gemini model ${model} returned HTTP ${response.status}:`, errText);
+          continue;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let accumulatedText = '';
+        let firstSentenceSpoken = false;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('data: ')) {
+              const jsonStr = trimmed.slice(6).trim();
+              if (jsonStr === '[DONE]') continue;
+              try {
+                const data = JSON.parse(jsonStr);
+                const partText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (partText) {
+                  accumulatedText += partText;
+                  const cleanAcc = accumulatedText.replace(/::+/g, ':');
+                  if (callbacks?.onChunk) {
+                    callbacks.onChunk(partText, cleanAcc);
+                  }
+
+                  if (!firstSentenceSpoken && callbacks?.onFirstSentence) {
+                    const match = cleanAcc.match(/^([^\n.!?]+[.!?\n])/);
+                    if (match && match[1].trim().length > 10) {
+                      firstSentenceSpoken = true;
+                      callbacks.onFirstSentence(match[1].trim());
+                    }
                   }
                 }
+              } catch {
+                // Ignore partial SSE JSON frame
               }
-            } catch {
-              // Ignore partial JSON parse chunks
             }
           }
         }
+
+        if (accumulatedText.trim().length > 0) {
+          const cleanFinal = accumulatedText.trim().replace(/::+/g, ':');
+          return {
+            title: detailedIntent === 'power' ? (isBm ? 'Keselamatan Elektrik' : 'Electrical Safety') : humaneTemplate.title,
+            humaneText: cleanFinal,
+            authority: humaneTemplate.authority,
+            actionPills: humaneTemplate.actionPills,
+            followUps: humaneTemplate.followUps,
+            source: 'gemini',
+            steps: [cleanFinal],
+            suggestions: humaneTemplate.followUps.map(f => f.prompt),
+            hotlines: VERIFIED_EMERGENCY_HOTLINES
+          };
+        }
+      } catch (err: unknown) {
+        clearTimeout(timeoutId);
+        console.error(`[SafetyAI] Gemini model ${model} fetch failed:`, err);
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        if (isAbort) {
+          return buildLocalFallbackReply(userText, ctx, true);
+        }
       }
-
-      if (accumulatedText.trim().length > 0) {
-        // Parse streamed markdown/numbered steps into clean format
-        const lines = accumulatedText
-          .split('\n')
-          .map(l => l.trim())
-          .filter(Boolean);
-
-        const title = lines[0]?.replace(/^[#*-\s]+/, '') || (isBm ? 'Panduan Keselamatan Semasa:' : 'Safety Guidance:');
-        const stepLines = lines.slice(1).filter(l => /^[0-9]+[.)]|^-|^\*/.test(l));
-        const steps = stepLines.length > 0 ? stepLines.slice(0, 4) : lines.slice(1, 4);
-
-        const reply: SafetyAiReply = {
-          title,
-          verificationSummary: isBm
-            ? 'Disahkan selaras protokol Pertahanan Awam Kebangsaan (NADMA / APM / Bomba).'
-            : 'Verified against National Civil Defence Protocols (NADMA / APM / Bomba).',
-          steps: steps.length > 0 ? steps : [title],
-          suggestions: isBm
-            ? ['Apa yang patut saya kemas sekarang?', 'Bolehkah saya pandu kereta redah air?']
-            : ['What to pack right now?', 'Can I drive through water?'],
-          sourcesChecked: ['NADMA Safety Protocol', 'Jabatan Bomba & Penyelamat', 'APM Operations'],
-          hotlines: VERIFIED_EMERGENCY_HOTLINES,
-          source: 'gemini'
-        };
-
-        replyCache.set(cacheKey, reply);
-        return reply;
-      }
-    } catch (err: unknown) {
-      clearTimeout(timeoutId);
-      const isAbort = err instanceof Error && err.name === 'AbortError';
-      if (isAbort) {
-        // Strict 7-second timeout fallback
-        return buildLocalFallbackReply(userText, ctx, true);
-      }
-      // Otherwise try next model in cascade
     }
   }
 
-  // If all models failed or threw errors, graceful fallback to local protocol
   return buildLocalFallbackReply(userText, ctx, false);
 }
 
-/**
- * Backwards compatibility helper for existing synchronous callers.
- */
 export async function askSafetyAi(userText: string, ctx: SafetyAiContext): Promise<SafetyAiReply> {
   return askSafetyAiStreaming(userText, ctx);
 }
