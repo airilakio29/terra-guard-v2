@@ -1,143 +1,905 @@
-import type { Language, ScenarioData, ShelterInfo } from '../types';
+import type { Language, ScenarioData, ShelterInfo, LiveWeather, ChatActionPill, ChatFollowUp } from '../types';
 
-export interface VerifiedProtocolStep {
-  text: string;
-}
-
-export interface VerifiedProtocolReply {
-  key: 'pack' | 'drive' | 'power' | 'trapped' | 'shelter' | 'hotline' | 'general';
-  titleEn: string;
-  titleBm: string;
-  summaryEn: string;
-  summaryBm: string;
-  stepsEn: string[];
-  stepsBm: string[];
-  suggestionsEn: string[];
-  suggestionsBm: string[];
-  hotlines: { name: string; number: string; purposeEn: string; purposeBm: string }[];
-  sourcesChecked: string[];
+export interface HumaneReplyData {
+  humaneText: string;
+  authority: string;
+  actionPills: ChatActionPill[];
+  followUps: ChatFollowUp[];
+  source: 'gemini' | 'offline';
+  hotlines?: { name: string; number: string; purposeEn: string; purposeBm: string }[];
+  canRetry?: boolean;
+  retryPrompt?: string;
+  // Backward compatibility fields
+  title: string;
+  verificationSummary?: string;
+  steps: string[];
+  suggestions: string[];
+  sourcesChecked?: string[];
 }
 
 export const VERIFIED_EMERGENCY_HOTLINES = [
   { name: 'MERS 999', number: '999', purposeEn: 'Police, Ambulance & General Emergency', purposeBm: 'Polis, Ambulans & Kecemasan Am' },
   { name: 'Bomba & Penyelamat', number: '994', purposeEn: 'Flood Evacuation & Water Rescue', purposeBm: 'Penyelamat Banjir & Bot Penyelamat' },
   { name: 'APM Pertahanan Awam', number: '+60380518888', purposeEn: 'Civil Defence Disaster Operations', purposeBm: 'Bilik Gerakan Bencana Pertahanan Awam' },
+  { name: 'TNB Careline', number: '15454', purposeEn: 'Emergency Power Cutoff & Downed Cables', purposeBm: 'Putus Bekalan Kecemasan & Wayar Putus' },
   { name: 'Talian Kasih JKM', number: '15999', purposeEn: 'Welfare, Food & Shelter Relief', purposeBm: 'Bantuan Kebajikan & Penempatan PPS' }
 ];
 
-export const VERIFIED_TRIAGE_PROTOCOLS: Record<string, VerifiedProtocolReply> = {
-  pack: {
-    key: 'pack',
-    titleEn: '3-Minute Fast Evacuation Packing Protocol (NADMA)',
-    titleBm: 'Senarai Semak Pantas 3-Minit Sebelum Berpindah (NADMA)',
-    summaryEn: 'Grab essential life-support items in under 3 minutes. Keep hands free with a backpack.',
-    summaryBm: 'Capai barangan penting bawah 3 minit. Gunakan beg galas agar kedua-dua tangan bebas bergerak.',
-    stepsEn: [
-      '1. Identification & Official Documents: Place IC (MyKad), passports, birth certs, and land/car grants inside a sealed waterproof ziplock pouch.',
-      '2. Critical Medications & Infant Supplies: Take at least 5 days of prescribed chronic medications (insulin, blood pressure), baby formula, and diapers.',
-      '3. Power & Communications: Pack your mobile phone, fully-charged powerbank, and charging cable. Activate Ultra Power-Saving mode.',
-      '4. Protective Footwear: Put on closed sturdy shoes (never slippers or barefoot due to glass shards, nails, and hidden drain pits).',
-      '5. Small Cash & Emergency Light: Pack Ringgit cash in small denominations (ATMs and card terminals may suffer power failure) and a waterproof torchlight.'
-    ],
-    stepsBm: [
-      '1. Dokumen Pengenalan: Masukkan MyKad, pasport, sijil lahir, dan geran ke dalam beg plastik kedap air (ziplock) serta-merta.',
-      '2. Bekalan Ubat Khas & Bayi: Ambil bekalan ubat kronik sekurang-kurangnya 5 hari (insulin, darah tinggi), susu formula bayi, dan lampin.',
-      '3. Komunikasi & Kuasa: Bawa telefon bimbit, powerbank bercas penuh, dan kabel. Aktifkan mod Penjimatan Kuasa Ekstrem.',
-      '4. Kasut Bertutup Kukuh: Pakai kasut bertutup (jangan sesekali berkaki ayam atau berselipar kerana serpihan kaca dan jerangkap longkang).',
-      '5. Wang Tunai Kecil & Lampu Suluh: Sediakan wang tunai not kecil (mesin ATM dan terminal kad terputus akibat gangguan bekalan elektrik) dan lampu suluh.'
-    ],
-    suggestionsEn: ['Should I switch off the main breaker?', 'Can I drive my car through water?'],
-    suggestionsBm: ['Perlukah saya tutup suis utama elektrik?', 'Bolehkah saya pandu kereta redah air?'],
-    hotlines: VERIFIED_EMERGENCY_HOTLINES,
-    sourcesChecked: ['NADMA 72-Hour Survival Kit SOP', 'Civil Defence Evacuation Guidelines']
-  },
-
-  drive: {
-    key: 'drive',
-    titleEn: 'Turn Around, Don’t Drown — Vehicle Flood Safety (Bomba)',
-    titleBm: 'JANGAN Pandu Redah Air Banjir — Keselamatan Kenderaan (Bomba)',
-    summaryEn: 'Moving floodwaters possess tremendous force. Most flood deaths in Malaysia occur inside submerged vehicles.',
-    summaryBm: 'Arus banjir memiliki daya tolakan kuat. Kebanyakan kemalangan maut banjir di Malaysia melibatkan mangsa dalam kenderaan.',
-    stepsEn: [
-      '1. 15 cm (6 inches) of water reaches the chassis of most passenger sedans, causing engine stalling via air-intake hydrolock and brake failure.',
-      '2. 30 cm (12 inches) of moving floodwater floats passenger cars and sweeps them off roadways into deep monsoon drains or retention ponds.',
-      '3. 60 cm (2 feet) of rushing water will carry away heavy four-wheel-drive trucks, SUVs, and commercial vans.',
-      '4. Hidden Death Traps: Floodwaters conceal missing manhole covers, dislodged culverts, washed-out road bridges, and submerged sinkholes.',
-      '5. Stalled Vehicle Protocol: If your vehicle stalls in rising water, abandon the car immediately, climb out, and move to higher ground on foot.'
-    ],
-    stepsBm: [
-      '1. Air setinggi 15 cm (6 inci) sahaja sudah mencecah casis kereta, menyebabkan enjin mati mendadak (hydrolock) dan kegagalan brek.',
-      '2. Air setinggi 30 cm (1 kaki) yang mengalir berupaya mengapungkan kereta sedan lalu menghanyutkannya ke longkang monsun atau kolam takungan.',
-      '3. Air setinggi 60 cm (2 kaki) yang deras berupaya menghanyutkan kenderaan pacuan 4 roda (4WD) dan lori sederhana.',
-      '4. Bahaya Tersembunyi: Permukaan air menutup penutup longkang yang tercabut, tebing jalan yang runtuh, dan lubang jerangkap maut.',
-      '5. Tindakan Jika Kereta Mati: Jika enjin mati dalam air yang kian naik, keluar dari kenderaan serta-merta dan bergerak ke tempat selamat di darat tinggi.'
-    ],
-    suggestionsEn: ['What if water enters my house?', 'View Nearest Open Shelter'],
-    suggestionsBm: ['Apa tindakan jika air masuk rumah?', 'Lihat Pusat Pemindahan Terdekat'],
-    hotlines: [VERIFIED_EMERGENCY_HOTLINES[1], VERIFIED_EMERGENCY_HOTLINES[0]],
-    sourcesChecked: ['Jabatan Bomba & Penyelamat Malaysia Road Safety SOP', 'NADMA Vehicle Protocol']
-  },
-
-  power: {
-    key: 'power',
-    titleEn: 'Electrical Safety During Rising Water (TNB & Suruhanjaya Tenaga)',
-    titleBm: 'Keselamatan Elektrik Semasa Banjir (TNB & Suruhanjaya Tenaga)',
-    summaryEn: 'Electrocution is an invisible killer during indoor floods. Cut power before water touches outlets.',
-    summaryBm: 'Renjatan elektrik adalah ancaman maut tidak kelihatan. Putuskan bekalan sebelum air mencecah suis.',
-    stepsEn: [
-      '1. Switch OFF the main Distribution Board (MCB / fuse box breaker) BEFORE water reaches floor-level power outlets.',
-      '2. Never touch electrical switches, plugs, or distribution panels if you are standing in water or if your hands are wet.',
-      '3. Unplug heavy high-voltage appliances (refrigerator, washing machine, television) and elevate them above expected flood level if safe.',
-      '4. Submerged Hazards: Treat all floodwater near electrical posts, street lamps, or sagging cables as electrically live. Maintain 10m clearance.',
-      '5. Post-Flood Warning: Do NOT turn on the main breaker after floodwaters recede until wiring has been thoroughly inspected by a certified wireman.'
-    ],
-    stepsBm: [
-      '1. Matikan Suis Utama (MCB / Peti Agihan Fius) SEBELUM paras air mencecah paras soket elektrik di dinding atau lantai.',
-      '2. Jangan sekali-kali menyentuh suis atau perkakasan elektrik sekiranya anda berdiri di dalam air atau tangan dalam keadaan basah.',
-      '3. Cabut palam peralatan berkuasa tinggi (peti ais, mesin basuh, TV) dan letakkan di tempat tinggi sekiranya sempat dan selamat.',
-      '4. Bahaya Wayar & Tiang: Anggap semua air bertakung berdekatan tiang lampu atau pencawang TNB berarus elektrik. Jauhi sekurang-kurangnya 10 meter.',
-      '5. Amaran Pasca-Banjir: Jangan hidupkan semula suis utama selepas air surut sehingga pemeriksaan disahkan oleh pendawai bertauliah.'
-    ],
-    suggestionsEn: ['What to pack right now?', 'What if water enters my house?'],
-    suggestionsBm: ['Apa yang patut saya kemas sekarang?', 'Apa tindakan jika air masuk rumah?'],
-    hotlines: [
-      { name: 'TNB Careline', number: '15454', purposeEn: 'Emergency Power Cutoff & Downed Cables', purposeBm: 'Putus Bekalan Kecemasan & Wayar Putus' },
-      VERIFIED_EMERGENCY_HOTLINES[1],
-      VERIFIED_EMERGENCY_HOTLINES[0]
-    ],
-    sourcesChecked: ['Suruhanjaya Tenaga Malaysia Safety Code', 'TNB Flood Safety Protocol']
-  },
-
-  trapped: {
-    key: 'trapped',
-    titleEn: 'Indoor Flood Trap & High-Ground SOP (NADMA & APM)',
-    titleBm: 'Protokol Jika Air Masuk & Terperangkap (NADMA & APM)',
-    summaryEn: 'Protect family members and signal rescuers immediately. Never trap yourself in a closed attic.',
-    summaryBm: 'Selamatkan ahli keluarga ke tempat tinggi dan beri isyarat kepada penyelamat serta-merta.',
-    stepsEn: [
-      '1. Move to Higher Ground: Evacuate children, the elderly, sick persons, and pets to the 2nd floor or roof platform immediately.',
-      '2. Attic Warning: Do NOT climb into a closed attic/ceiling space unless it has an openable roof hatch or exit — rising water can trap you fatally.',
-      '3. Call Rescue Dispatch: Dial MERS 999 or Bomba (994). Clearly state: street name, exact house number, GPS location, number of occupants, and water depth.',
-      '4. Visual & Audio Signals: Hang a bright white or orange towel from an upper window or balcony, use an emergency whistle, or flash a phone torchlight.',
-      '5. Sanitation & Water: Do NOT drink tap water or floodwater under any circumstance. Drink only sealed bottled water.'
-    ],
-    stepsBm: [
-      '1. Berpindah ke Tingkat Atas: Bawa kanak-kanak, warga emas, pesakit, dan haiwan peliharaan ke tingkat 2 atau struktur paling tinggi.',
-      '2. Amaran Siling: JANGAN panjat ke siling tertutup tanpa laluan keluar ke bumbung — anda boleh terperangkap sekiranya air naik mencecah siling.',
-      '3. Hubungi Pasukan Penyelamat: Dail MERS 999 atau Bomba (994). Nyatakan: nama jalan, nombor rumah, koordinat GPS, bilangan mangsa, dan ketinggian air.',
-      '4. Beri Isyarat Penyelamat: Gantung kain putih/oren terang dari tingkap atas, tiup wisel kecemasan, atau suluh lampu telefon pada waktu malam.',
-      '5. Kebersihan Minuman: Jangan minum air banjir atau air paip yang tercemar. Minum hanya air botol bertutup rapat.'
-    ],
-    suggestionsEn: ['Emergency SOS Hotline', 'What to pack right now?'],
-    suggestionsBm: ['Talian Kecemasan Terus SOS', 'Apa yang patut saya kemas sekarang?'],
-    hotlines: VERIFIED_EMERGENCY_HOTLINES,
-    sourcesChecked: ['NADMA Search & Rescue SOP', 'APM Special Disaster Guidelines']
-  }
+export const INITIAL_FOLLOW_UP_CHIPS: { en: ChatFollowUp[]; bm: ChatFollowUp[] } = {
+  en: [
+    { id: 'f-power', label: 'Should I cut power now?', prompt: 'Should I cut power now?' },
+    { id: 'f-drive', label: 'Is it safe to drive?', prompt: 'Is it safe to drive?' },
+    { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' },
+    { id: 'f-shelter', label: 'Where is my nearest shelter?', prompt: 'Where is my nearest shelter?' }
+  ],
+  bm: [
+    { id: 'f-power', label: 'Perlukah tutup suis elektrik?', prompt: 'Perlukah saya tutup suis utama elektrik?' },
+    { id: 'f-drive', label: 'Bolehkah pandu redah air?', prompt: 'Bolehkah saya pandu kereta redah air?' },
+    { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' },
+    { id: 'f-shelter', label: 'Di mana PPS terdekat?', prompt: 'Di mana pusat pemindahan terdekat?' }
+  ]
 };
 
+export type SafetyIntent =
+  | 'greeting'
+  | 'gratitude'
+  | 'identity'
+  | 'weather'
+  | 'haze'
+  | 'power'
+  | 'power-wet'
+  | 'power-inside'
+  | 'power-tnb'
+  | 'drive'
+  | 'drive-stalled'
+  | 'drive-roads'
+  | 'pack'
+  | 'pack-docs'
+  | 'pack-meds'
+  | 'shelter'
+  | 'shelter-route'
+  | 'trapped'
+  | 'trapped-step'
+  | 'trapped-signals'
+  | 'sos-hotline'
+  | 'unmatched';
+
+export function detectDetailedIntent(text: string): SafetyIntent {
+  const lower = text.toLowerCase().trim().replace(/[?!.,]+$/g, '').trim();
+
+  // 1. Casual Greetings (exact or short greeting phrases)
+  if (
+    /^(hi+|hello+|hey+|hai+|helo+|yo+|salam|assalamualaikum|selamat\s+(pagi|petang|malam|sejahtera)|good\s+(morning|afternoon|evening|day)|morning|evening|apa\s+khabar|how\s+are\s+you|hi\s+there|hello\s+there|hey\s+terra|hi\s+terra)$/i.test(lower)
+  ) {
+    return 'greeting';
+  }
+
+  // 2. Gratitude / Closing / Short Acknowledgement
+  if (
+    /^(thanks|thank\s+you(\s+so\s+much|\s+very\s+much)?|terima\s+kasih(\s+banyak)?|tq|ty|thx|ok|okay|noted|baik|baiklah|faham|got\s+it|alright|understood|bye|goodbye|jumpa\s+lagi|great|awesome|nice|cool|good\s+info)$/i.test(lower)
+  ) {
+    return 'gratitude';
+  }
+
+  // 3. Bot Identity / Capabilities
+  if (
+    /(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|siapa\s+(awak|anda|kamu)|apa\s+fungsi\s+(awak|anda)|apa\s+yang\s+(awak|anda)\s+boleh\s+buat)/i.test(lower)
+  ) {
+    return 'identity';
+  }
+
+  // 4. Wet fuse box / floor near breaker is wet
+  if (
+    /((floor|ground|lantai).*(wet|basah|air))|((breaker|fuse|fius|suis|db).*(wet|basah|air|terendam))|(lantai dekat peti fius basah)|(floor near fuse box is wet)/i.test(lower)
+  ) {
+    return 'power-wet';
+  }
+
+  // 5. Water already inside / rising indoors
+  if (
+    /(air sudah (mula )?masuk)|(water (is )?already inside)|(water entered)|(air masuk rumah)|(air masuk ke dalam)|(water enters my house)/i.test(lower)
+  ) {
+    return 'power-inside';
+  }
+
+  // 6. TNB Hotline / Downed power line / Cutoff
+  if (
+    /(tnb|15454|talian kecemasan tnb|tiang tnb|wayar putus|kabel putus|downed (cable|wire|power)|cut supply remotely)/i.test(lower)
+  ) {
+    return 'power-tnb';
+  }
+
+  // 7. Stalled vehicle
+  if (
+    /(car stalled|stalled in water|kereta (saya )?mati|enjin mati|terkandas dalam air|stuck in (flood|water))/i.test(lower)
+  ) {
+    return 'drive-stalled';
+  }
+
+  // 8. Flood-prone roads
+  if (
+    /(jalan berisiko|jalan banjir|flood[- ]prone roads|closed roads|laluan ditutup|laluan dinaiki air|check.*road)/i.test(lower)
+  ) {
+    return 'drive-roads';
+  }
+
+  // 9. Packing documents / IC
+  if (
+    /(mykad|geran|dokumen|documents|\bic\b|passport|pasport|ziplock|birth cert|sijil lahir)/i.test(lower)
+  ) {
+    return 'pack-docs';
+  }
+
+  // 10. Packing medications
+  if (
+    /(ubat|insulin|medicine|medication|chronic|darah tinggi|asthma|inhaler|baby formula|lampin|diaper)/i.test(lower)
+  ) {
+    return 'pack-meds';
+  }
+
+  // 11. Water reached step / stairs
+  if (
+    /(anak tangga|cecah tangga|reached (2nd|second|1st|first|the) step|paras lutut|paras paha|paras pinggang|knee[- ]deep|waist[- ]deep)/i.test(lower)
+  ) {
+    return 'trapped-step';
+  }
+
+  // 12. Rescue signals
+  if (
+    /(signal|isyarat|whistle|wisel|towel|tuala|suluh|torchlight|tarik perhatian penyelamat)/i.test(lower)
+  ) {
+    return 'trapped-signals';
+  }
+
+  // 13. Route to shelter
+  if (
+    /(route to|laluan ke|jalan ke pps|arah ke pps|navigate to shelter|macam mana nak ke pps|how to get to.*shelter)/i.test(lower)
+  ) {
+    return 'shelter-route';
+  }
+
+  // 14. General Shelter / Evacuation
+  if (
+    /\b(shelter|shelters|pps|pusat pemindahan|dewan|evacuation|evacuate|pindah|relief center|safe place|tempat selamat)\b/i.test(lower)
+  ) {
+    return 'shelter';
+  }
+
+  // 15. General Breaker / Power
+  if (
+    /\b(power|elektrik|electric|electrical|suis|breaker|mcb|db box|plug|socket|soket|tenaga|fuse|fius|renjatan|blackout)\b/i.test(lower)
+  ) {
+    return 'power';
+  }
+
+  // 16. General Driving
+  if (
+    /\b(drive|driving|pandu|car|kereta|redah|kenderaan|motor|harung|arung|harungi|road|jalan)\b/i.test(lower)
+  ) {
+    return 'drive';
+  }
+
+  // 17. General Packing / Kit
+  if (
+    /\b(pack|packing|kemas|bag|beg|kit|barang|bawa|keperluan|bekalan|checklist|senarai|go-bag)\b/i.test(lower)
+  ) {
+    return 'pack';
+  }
+
+  // 18. Haze / IPU / Air Quality
+  if (
+    /\b(haze|jerebu|ipu|api|air quality|kualiti udara|pm2\.5|pm10|mask|topeng|pelitup|sesak nafas|udara|asap|smoke)\b/i.test(lower)
+  ) {
+    return 'haze';
+  }
+
+  // 19. Weather / Rain / Status / Forecast
+  if (
+    /\b(weather|rain|raining|rainfall|hujan|cuaca|forecast|ramalan|storm|ribut|wind|angin|temperature|suhu|status|keadaan|is it safe|adakah selamat|banjir tak|is it flooding)\b/i.test(lower)
+  ) {
+    return 'weather';
+  }
+
+  // 20. Trapped / Flood inside
+  if (
+    /\b(trap|trapped|terperangkap|rising|naik|bumbung|roof|lemas|drown|masuk rumah|inside my house)\b/i.test(lower)
+  ) {
+    return 'trapped';
+  }
+
+  // 21. SOS / Emergency Hotlines / Rescue
+  if (
+    /\b(sos|999|994|15999|bomba|mers|apm|ambulance|ambulans|rescue|penyelamat|hotline|nombor kecemasan|emergency|kecemasan|tolong|help me)\b/i.test(lower)
+  ) {
+    return 'sos-hotline';
+  }
+
+  return 'unmatched';
+}
+
 /**
- * Enriches the protocol reply with the active scenario's actual nearest shelter details.
- * Ensures the assistant NEVER hallucinates shelter names or routes.
+ * Builds a humane, intent-aware conversational response weaving in live location, weather, and shelter telemetry.
+ */
+export function buildHumaneSafetyReply(
+  userText: string,
+  lang: Language,
+  scenario: ScenarioData,
+  selectedShelter: ShelterInfo,
+  weather: LiveWeather | null
+): HumaneReplyData {
+  const isBm = lang === 'bm';
+  const intent = detectDetailedIntent(userText);
+  const riskLevel = scenario.riskLevel; // 'safe' | 'advisory' | 'danger'
+
+  // Live Telemetry values
+  const locName = scenario.locationName || 'Ipoh, Perak';
+  const rainMmVal = weather ? Math.round(weather.rain24hMm ?? weather.rain1hMm ?? 0) : (riskLevel === 'safe' ? 6 : riskLevel === 'advisory' ? 44 : 92);
+  const rainForecast = `${rainMmVal} mm`;
+  const tempVal = weather ? `${Math.round(weather.tempC)}°C` : '28°C';
+  const weatherDesc = weather?.description || (
+    riskLevel === 'safe'
+      ? (isBm ? 'Separa berawan' : 'Partly cloudy')
+      : riskLevel === 'advisory'
+        ? (isBm ? 'Hujan lebat berterusan' : 'Heavy continuous rain')
+        : (isBm ? 'Ribut petir & hujan ekstrem' : 'Severe thunderstorm & extreme rain')
+  );
+  const ipuVal = weather?.ipuIndex ?? 52;
+  const ipuCat = weather?.ipuCategory ?? 'moderate';
+  const ipuCatLabel = isBm
+    ? (ipuCat === 'good' ? 'Baik' : ipuCat === 'moderate' ? 'Sederhana' : ipuCat === 'unhealthy' ? 'Tidak Sihat' : 'Sangat Tidak Sihat')
+    : (ipuCat.charAt(0).toUpperCase() + ipuCat.slice(1));
+
+  const alertStatus = riskLevel === 'danger'
+    ? (isBm ? 'Amaran Bahaya Kritikal' : 'Critical Warning')
+    : riskLevel === 'advisory'
+      ? (isBm ? 'Amaran Berjaga-jaga' : 'Advisory Alert')
+      : (isBm ? 'Keadaan Selamat' : 'Safe Condition');
+
+  const shelterName = isBm && selectedShelter.nameBm ? selectedShelter.nameBm : selectedShelter.name;
+  const shelterDist = selectedShelter.distanceKm;
+  const shelterWalk = selectedShelter.walkMinutes;
+
+  switch (intent) {
+    case 'greeting': {
+      if (riskLevel === 'safe') {
+        const humaneText = isBm
+          ? `Hai! Kawasan ${locName} kini berada dalam **${alertStatus}** (${weatherDesc.toLowerCase()}, suhu ${tempVal}, ramalan hujan ${rainForecast}, IPU ${ipuVal} ${ipuCatLabel}).\n\nKeadaan tenang dan terkawal buat masa ini — adakah anda ingin menyemak lokasi pusat pemindahan (PPS) berdekatan, kualiti udara semasa, atau menyediakan senarai beg kecemasan?`
+          : `Hi there! ${locName} is currently in **${alertStatus}** (${weatherDesc.toLowerCase()}, ${tempVal}, ${rainForecast} forecast, IPU ${ipuVal} ${ipuCatLabel}).\n\nEverything looks calm right now — need help checking nearby shelters, air quality, or preparing an emergency kit?`;
+
+        return {
+          humaneText,
+          authority: isBm ? 'Telemetri Langsung Terra Guard Perak' : 'Terra Guard Perak Live Telemetry',
+          actionPills: [],
+          followUps: isBm
+            ? [
+                { id: 'f-weather', label: 'Status cuaca & hujan', prompt: 'Bagaimana keadaan cuaca dan hujan sekarang?' },
+                { id: 'f-shelter', label: 'Di mana PPS terdekat?', prompt: 'Di mana pusat pemindahan terdekat?' },
+                { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' },
+                { id: 'f-haze', label: 'Semak bacaan IPU', prompt: 'Apakah bacaan kualiti udara IPU sekarang?' }
+              ]
+            : [
+                { id: 'f-weather', label: 'Current weather & rain', prompt: 'How is the weather and rainfall right now?' },
+                { id: 'f-shelter', label: 'Where is my nearest shelter?', prompt: 'Where is my nearest shelter?' },
+                { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' },
+                { id: 'f-haze', label: 'Check air quality (IPU)', prompt: 'What is the current IPU air quality?' }
+              ],
+          source: 'offline',
+          title: isBm ? 'Selamat Datang' : 'Welcome',
+          steps: [humaneText],
+          suggestions: []
+        };
+      }
+
+      // Advisory or Critical Greeting
+      const humaneText = isBm
+        ? `Hai! Sila berwaspada — kawasan ${locName} kini berada di bawah **${alertStatus}** berikutan ${weatherDesc.toLowerCase()} (ramalan hujan ${rainForecast}).\n\nAdakah anda berada di tempat yang selamat sekarang, atau anda memerlukan laluan ke PPS terdekat (${shelterName}, ${shelterDist} km)?`
+        : `Hi! Stay alert — ${locName} is currently under a **${alertStatus}** due to ${weatherDesc.toLowerCase()} (${rainForecast} rainfall forecast).\n\nAre you currently somewhere safe, or do you need the route to your nearest shelter (${shelterName}, ${shelterDist} km)?`;
+
+      const pills: ChatActionPill[] = [
+        { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }
+      ];
+      if (riskLevel === 'danger') {
+        pills.push({ label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' });
+      }
+
+      return {
+        humaneText,
+        authority: isBm ? 'Telemetri Amaran NADMA & METMalaysia' : 'NADMA & METMalaysia Alert Telemetry',
+        actionPills: pills,
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Status Semasa' : 'Current Status',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'gratitude': {
+      const humaneText = isBm
+        ? `Sama-sama! Jaga keselamatan anda dan keluarga di ${locName}. Mesej sahaja saya pada bila-bila masa sekiranya keadaan cuaca berubah atau jika anda memerlukan sebarang maklumat lanjut.`
+        : `You're welcome! Stay safe out there in ${locName} — just message me anytime if conditions change or if you need anything else.`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Teman Keselamatan Terra Guard' : 'Terra Guard Safety Companion',
+        actionPills: [],
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Jaga Keselamatan' : 'Stay Safe',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'identity': {
+      const humaneText = isBm
+        ? `Saya pembantu AI Keselamatan Terra Guard anda untuk negeri Perak. Saya memantau telemetri cuaca, risiko banjir, dan bacaan IPU secara langsung bagi kawasan **${locName}** (kini dalam **${alertStatus}**).\n\n• **Cuaca & IPU Langsung:** Menyemak taburan hujan (${rainForecast}), suhu (${tempVal}), dan kualiti udara semasa (IPU ${ipuVal}).\n• **Navigasi PPS Terdekat:** Menunjukkan arah laluan selamat ke **${shelterName}** (${shelterDist} km).\n• **Panduan Kecemasan:** Membantu anda dengan langkah keselamatan suis elektrik TNB, pemanduan semasa banjir, dan senarai beg kecemasan 72 jam.\n\nApakah yang ingin anda semak hari ini?`
+        : `I'm your Terra Guard Safety AI companion for Perak. I monitor live weather, flood risk, and DOE IPU telemetry for **${locName}** (currently under **${alertStatus}**).\n\n• **Live Weather & IPU:** Check rainfall forecasts (${rainForecast}), temperature (${tempVal}), and air quality (IPU ${ipuVal}).\n• **Shelter Navigation:** Locate and route you to **${shelterName}** (${shelterDist} km away).\n• **Emergency Guidance:** Walk you through TNB electrical safety, flood driving hazards, and 72-hour Go-Bag packing.\n\nWhat would you like to check right now?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Sistem Bantuan Bencana Terra Guard' : 'Terra Guard Civic Safety System',
+        actionPills: [],
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Mengenai Terra Guard AI' : 'About Terra Guard AI',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'weather': {
+      const humaneText = isBm
+        ? `Berikut adalah laporan cuaca dan telemetri semasa bagi kawasan **${locName}**:\n\n` +
+          `• **Status Keselamatan:** ${alertStatus} (${weatherDesc}, suhu sekitar ${tempVal}).\n` +
+          `• **Taburan Hujan:** ${rainForecast} direkodkan/diramalkan dalam tempoh 24 jam${riskLevel === 'safe' ? ' — tiada limpahan sungai kritikal dikesan.' : ' — sila berwaspada terhadap kenaikan air di kawasan rendah.'}\n` +
+          `• **Kualiti Udara (IPU):** ${ipuVal} (${ipuCatLabel}).\n\n` +
+          (riskLevel === 'safe'
+            ? `Keadaan cuaca adalah baik buat masa ini. Adakah anda ingin menyemak lokasi pusat pemindahan terdekat sebagai langkah persediaan?`
+            : `Memandangkan hujan masih berterusan, adakah anda ingin menyemak laluan ke PPS terdekat (${shelterName}) atau langkah keselamatan elektrik di rumah?`)
+        : `Here is the current weather and risk telemetry for **${locName}**:\n\n` +
+          `• **Alert Status:** ${alertStatus} (${weatherDesc}, currently ${tempVal}).\n` +
+          `• **Rainfall Volume:** ${rainForecast} forecast over 24h${riskLevel === 'safe' ? ' — river levels and drainage remain normal.' : ' — watch for localized ponding in low-lying streets.'}\n` +
+          `• **Air Quality (IPU):** ${ipuVal} (${ipuCatLabel}).\n\n` +
+          (riskLevel === 'safe'
+            ? `Conditions are calm right now. Would you like to check your nearest designated shelter just to stay prepared?`
+            : `With elevated rainfall, would you like to check the safe route to ${shelterName} or review home electrical precautions?`);
+
+      const pills: ChatActionPill[] = riskLevel !== 'safe'
+        ? [{ label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }]
+        : [];
+
+      return {
+        humaneText,
+        authority: isBm ? 'Telemetri Cuaca METMalaysia & JAS' : 'METMalaysia & DOE Live Telemetry',
+        actionPills: pills,
+        followUps: isBm
+          ? [
+              { id: 'f-shelter', label: 'Di mana PPS terdekat?', prompt: 'Di mana pusat pemindahan terdekat?' },
+              { id: 'f-haze', label: 'Butiran kualiti udara IPU', prompt: 'Apakah bacaan kualiti udara IPU sekarang?' },
+              { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' }
+            ]
+          : [
+              { id: 'f-shelter', label: 'Where is my nearest shelter?', prompt: 'Where is my nearest shelter?' },
+              { id: 'f-haze', label: 'Detailed IPU air quality', prompt: 'What is the current IPU air quality?' },
+              { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Laporan Cuaca Semasa' : 'Live Weather Report',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'power': {
+      const introEn = riskLevel === 'safe'
+        ? `Even though ${locName} is currently in **${alertStatus}**, knowing how to isolate your electrical supply safely is essential during monsoon storms. If floodwater starts approaching your porch, switch off your main breaker early.`
+        : `Since ${locName} is currently seeing ${weatherDesc.toLowerCase()} (${rainForecast} rainfall forecast) under **${alertStatus}**, cutting power early is a smart precaution before water touches lower wall sockets.`;
+      const introBm = riskLevel === 'safe'
+        ? `Walaupun kawasan ${locName} kini dalam **${alertStatus}**, mengetahui cara mematikan bekalan elektrik dengan selamat amat penting. Jika air mula menghampiri ruang bawah rumah, matikan suis utama lebih awal.`
+        : `Memandangkan kawasan ${locName} kini sedang menerima ${weatherDesc.toLowerCase()} (${rainForecast} ramalan hujan) di bawah **${alertStatus}**, mematikan bekalan elektrik lebih awal adalah langkah pencegahan yang sangat bijak sebelum paras air mencecah soket dinding.`;
+
+      const humaneText = isBm
+        ? `${introBm}\n\n` +
+          `• **Pastikan lantai & kasut kering:** Berdiri di atas permukaan kering atau lapik getah dengan kasut bertutup. Jangan sesekali menyentuh suis jika tangan atau lantai basah.\n` +
+          `• **Matikan Suis Utama (MCB):** Tarik tuil suis dua kutub utama (Main Switch) di peti agihan DB dahulu, kemudian matikan suis pemutus litar kecil.\n` +
+          `• **Cabut palam perkakasan rendah:** Cabut palam peti sejuk, mesin basuh, dan soket sambungan di aras lantai.\n\n` +
+          `Adakah lantai di sekitar peti suis utama (DB box) anda masih kering sekarang?`
+        : `${introEn}\n\n` +
+          `• **Dry hands & sturdy shoes only:** Stand on dry ground or a rubber mat wearing rubber-soled shoes. Never touch the switchboard with wet hands or bare feet.\n` +
+          `• **Switch off Main Breaker (MCB):** Pull the main double-pole lever down first on your DB box, then flip off the individual branch circuit breakers.\n` +
+          `• **Unplug low-lying appliances:** Disconnect refrigerators, washing machines, and ground-level power strips.\n\n` +
+          `Is the floor around your main switchboard (DB box) still completely dry right now?`;
+
+      const pills: ChatActionPill[] = [
+        { label: isBm ? 'Hubungi TNB Careline (15454)' : 'Call TNB Careline (15454)', type: 'call', payload: '15454' }
+      ];
+      if (riskLevel !== 'safe') {
+        pills.push({ label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id });
+      }
+
+      return {
+        humaneText,
+        authority: isBm ? 'Garis Panduan Sah TNB & Suruhanjaya Tenaga' : 'Verified TNB & Suruhanjaya Tenaga Guidance',
+        actionPills: pills,
+        followUps: isBm
+          ? [
+              { id: 'f-wet', label: 'Lantai dekat peti fius basah', prompt: 'Lantai dekat peti fius basah' },
+              { id: 'f-inside', label: 'Air sudah mula masuk', prompt: 'Air sudah mula masuk' },
+              { id: 'f-tnb', label: 'Talian kecemasan TNB', prompt: 'Talian kecemasan TNB' },
+              { id: 'f-route', label: 'Laluan ke PPS terdekat', prompt: 'Laluan ke PPS terdekat' }
+            ]
+          : [
+              { id: 'f-wet', label: 'Floor near fuse box is wet', prompt: 'Floor near fuse box is wet' },
+              { id: 'f-inside', label: 'Water is already inside', prompt: 'Water is already inside' },
+              { id: 'f-tnb', label: 'TNB emergency number', prompt: 'TNB emergency number' },
+              { id: 'f-route', label: 'Route to nearest shelter', prompt: 'Route to nearest shelter' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Keselamatan Suis Elektrik' : 'Electrical Breaker Safety',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'power-wet': {
+      const humaneText = isBm
+        ? `Berhenti serta-merta — **JANGAN sentuh peti suis elektrik (DB box) sekiranya lantai sudah basah atau air berada berdekatan!** Air banjir mengalirkan arus elektrik berkuasa tinggi serta-merta.\n\n` +
+          `• **Jangan hampiri peti agihan suis:** Air bertakung di lantai boleh menyalurkan arus renjatan maut walaupun anda memakai selipar.\n` +
+          `• **Undur ke tempat tinggi & kering:** Arahkan semua ahli keluarga dan haiwan peliharaan segera naik ke tingkat atas atau struktur tinggi.\n` +
+          `• **Hubungi TNB serta-merta:** Dail TNB Careline di 15454 supaya juruteknik TNB boleh memutuskan bekalan elektrik di pencawang luar secara selamat.\n\n` +
+          `Adakah anda dan keluarga kini berada di tempat kering yang selamat, atau anda memerlukan bantuan pasukan penyelamat?`
+        : `Stop immediately — **do NOT touch the fuse box or main DB switch if the floor is wet or water is near it!** Floodwater conducts high-voltage electricity instantly and fatally.\n\n` +
+          `• **Stay completely clear of the switchboard:** Standing water on the floor can carry lethal electrical current even through casual footwear.\n` +
+          `• **Retreat to dry, higher ground immediately:** Move all family members and pets to the upper floor or highest safe elevation.\n` +
+          `• **Call TNB Careline right away:** Dial 15454 so TNB technicians can cut your neighborhood electrical supply remotely from the external feeder pillar.\n\n` +
+          `Are you and your family safely on higher ground right now, or do you need emergency rescue dispatch?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Protokol Kecemasan Suruhanjaya Tenaga & Bomba' : 'Suruhanjaya Tenaga & Bomba Emergency SOP',
+        actionPills: [
+          { label: isBm ? 'Hubungi TNB Careline (15454)' : 'Call TNB Careline (15454)', type: 'call', payload: '15454' },
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-inside', label: 'Air sudah mula masuk', prompt: 'Air sudah mula masuk' },
+              { id: 'f-route', label: 'Laluan ke PPS terdekat', prompt: 'Laluan ke PPS terdekat' },
+              { id: 'f-bomba', label: 'Panggil penyelamat (Bomba 994)', prompt: 'Hubungi bomba untuk penyelamatan' }
+            ]
+          : [
+              { id: 'f-inside', label: 'Water is already inside', prompt: 'Water is already inside' },
+              { id: 'f-route', label: 'Route to nearest shelter', prompt: 'Route to nearest shelter' },
+              { id: 'f-bomba', label: 'Call rescue (Bomba 994)', prompt: 'Call Bomba for rescue' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Bahaya Arus Elektrik Semasa Banjir' : 'Immediate Electrical Hazard Warning',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'power-tnb': {
+      const humaneText = isBm
+        ? `Untuk memutuskan bekalan elektrik dari jauh atau melaporkan tiang/kabel TNB tumbang di kawasan **${locName}**, hubungi **TNB Careline di 15454** (beroperasi 24 jam).\n\n` +
+          `• **Jauhi kabel terendam sekurang-kurangnya 10 meter:** Anggap semua air bertakung berhampiran tiang lampu atau pencawang TNB membawa arus elektrik aktif.\n` +
+          `• **Berikan alamat lengkap:** Maklumkan alamat rumah atau lokasi tiang terdekat supaya pasukan teknikal TNB boleh mematikan bekalan pencawang (substation) kawasan anda.\n\n` +
+          `Adakah terdapat kabel elektrik terputus atau percikan api berhampiran rumah anda sekarang?`
+        : `To request a remote power cutoff or report downed power lines in **${locName}**, call **TNB Careline at 15454** (available 24/7).\n\n` +
+          `• **Keep at least 10 meters away:** Treat any pooled water near street lamps, TNB feeder pillars, or sagging cables as electrically live.\n` +
+          `• **Provide your exact street address:** Let the operator know if water has entered your ground floor so they can isolate the local transformer safely.\n\n` +
+          `Are you seeing any downed cables or sparking near your street right now?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Talian Kecemasan TNB Careline 15454' : 'Verified TNB Careline 15454 Protocol',
+        actionPills: [
+          { label: isBm ? 'Hubungi TNB Careline (15454)' : 'Call TNB Careline (15454)', type: 'call', payload: '15454' }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-wet', label: 'Lantai dekat peti fius basah', prompt: 'Lantai dekat peti fius basah' },
+              { id: 'f-route', label: 'Laluan ke PPS terdekat', prompt: 'Laluan ke PPS terdekat' }
+            ]
+          : [
+              { id: 'f-wet', label: 'Floor near fuse box is wet', prompt: 'Floor near fuse box is wet' },
+              { id: 'f-route', label: 'Route to nearest shelter', prompt: 'Route to nearest shelter' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Talian Kecemasan TNB' : 'TNB Emergency Hotline',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'power-inside':
+    case 'trapped': {
+      const humaneText = isBm
+        ? `Utamakan nyawa berbanding harta benda. Di kawasan ${locName}, paras air boleh meningkat mendadak semasa hujan lebat.\n\n` +
+          `• **Pindah ke tingkat atas sekarang:** Bawa anak kecil, warga emas, ubat penting, MyKad, dan telefon bercas penuh ke tingkat 2 atau struktur tertinggi.\n` +
+          `• **Jangan sesekali masuk ke siling tertutup:** Elakkan memanjat siling tanpa tingkap bumbung terbuka — air yang naik deras boleh memerangkap anda di ruang siling.\n` +
+          `• **Sediakan isyarat penyelamat:** Gantung tuala cerah di tingkap menghadap jalan atau sediakan wisel dan lampu suluh untuk bot penyelamat APM / Bomba.\n\n` +
+          `Berapa tinggi paras air di rumah anda sekarang (bawah buku lali atau sudah mencecah anak tangga)?`
+        : `Prioritize human life over property. In ${locName}, localized floodwaters can surge rapidly during heavy downpours.\n\n` +
+          `• **Move to higher ground immediately:** Take children, the elderly, critical medications, IC documents, and charged phones to the 2nd floor or highest safe point.\n` +
+          `• **Never climb into a sealed attic:** Avoid crawlspaces or attics without an accessible roof exit — rising water can trap occupants beneath the roofline.\n` +
+          `• **Set up visual & audio rescue signals:** Hang a bright towel or white cloth from an upper window facing the street, and keep a whistle or phone flashlight ready.\n\n` +
+          `How high has water reached inside your home (below ankles or touching the stairs)?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Garis Panduan Operasi Penyelamat NADMA & APM' : 'Verified NADMA & APM Rescue Protocol',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' },
+          { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-step', label: 'Air sudah cecah anak tangga', prompt: 'Air sudah cecah anak tangga' },
+              { id: 'f-signal', label: 'Cara beri isyarat penyelamat', prompt: 'Bagaimana cara beri isyarat kepada pasukan penyelamat?' },
+              { id: 'f-route', label: 'Laluan ke PPS terdekat', prompt: 'Laluan ke PPS terdekat' }
+            ]
+          : [
+              { id: 'f-step', label: 'Water reached 2nd step', prompt: 'Water reached 2nd step' },
+              { id: 'f-signal', label: 'How to signal rescue teams?', prompt: 'How to signal rescue teams?' },
+              { id: 'f-route', label: 'Route to nearest shelter', prompt: 'Route to nearest shelter' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Tindakan Air Masuk Rumah' : 'Rising Water & Indoor Safety',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'trapped-step': {
+      const humaneText = isBm
+        ? `Air yang mencecah anak tangga bermaksud air di luar sudah melebihi 1 kaki (30 cm). Tinggalkan semua usaha mengalihkan perabot dan fokus sepenuhnya kepada keselamatan diri.\n\n` +
+          `• **Kumpul semua mangsa di tingkat atas:** Pastikan semua orang memakai kasut bertutup dan jaket keselamatan jika ada.\n` +
+          `• **Kunci koordinat GPS di telefon:** Buka modul SOS Terra Guard untuk menyiarkan koordinat tepat anda terus kepada bilik gerakan kecemasan.\n` +
+          `• **Sediakan bekalan air minuman berbotol:** Jangan minum air paip kerana loji rawatan atau paip bekalan mungkin telah tercemar.\n\n` +
+          `Adakah anda bersedia untuk menghantar isyarat koordinat kecemasan melalui tab SOS sekarang?`
+        : `Water reaching the stairs indicates outdoor flood depth has exceeded 1 foot (30 cm). Stop moving household items and focus entirely on personal safety.\n\n` +
+          `• **Gather everyone on the upper floor:** Ensure everyone is wearing sturdy footwear and life jackets if available.\n` +
+          `• **Lock your GPS location:** Open the Terra Guard SOS screen to lock and broadcast your exact coordinates to emergency responders.\n` +
+          `• **Keep sealed drinking water on hand:** Do not drink tap water as local water mains and filtration plants can suffer flood contamination.\n\n` +
+          `Are you ready to broadcast your locked GPS coordinates to rescue teams through the SOS tab?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Garis Panduan Pindahan Kecemasan Bomba & APM' : 'Verified Bomba & APM Evacuation Guidance',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-signal', label: 'Cara beri isyarat penyelamat', prompt: 'Bagaimana cara beri isyarat kepada pasukan penyelamat?' },
+              { id: 'f-tnb', label: 'Talian kecemasan TNB', prompt: 'Talian kecemasan TNB' }
+            ]
+          : [
+              { id: 'f-signal', label: 'How to signal rescue teams?', prompt: 'How to signal rescue teams?' },
+              { id: 'f-tnb', label: 'TNB emergency number', prompt: 'TNB emergency number' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Paras Air Meningkat Pantas' : 'Rapidly Rising Floodwater Alert',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'trapped-signals': {
+      const humaneText = isBm
+        ? `Bagi membantu bot penyelamat Bomba atau APM mengesan rumah anda dengan pantas di **${locName}**:\n\n` +
+          `• **Isyarat Visual Siang:** Gantung kain atau tuala berwarna terang (putih, merah, atau jingga) di tingkap tingkat atas atau balkoni yang menghadap jalan utama.\n` +
+          `• **Isyarat Waktu Malam:** Nyalakan lampu suluh atau lampu denyar (flashlight) telefon secara berulang-ulang (3 pancaran pendek, 3 pancaran panjang) ke arah bunyi enjin bot.\n` +
+          `• **Isyarat Bunyi:** Tiup wisel kecemasan atau ketuk objek logam (periuk/kuali) kerana bunyi wisel kedengaran lebih jauh mengatasi bunyi hujan lebat berbanding suara jeritan.\n\n` +
+          `Adakah anda sudah menghubungi MERS 999 atau Bomba 994 untuk mendaftarkan lokasi rumah anda?`
+        : `To help Bomba or APM rescue boats spot your home quickly in **${locName}**:\n\n` +
+          `• **Daytime Visual Signal:** Hang a large, brightly colored sheet or towel (white, red, or fluorescent orange) outside an upper window facing the street.\n` +
+          `• **Nighttime Light Signal:** Flash a torchlight or phone LED strobe repeatedly toward the sound of approaching rescue boats.\n` +
+          `• **Audible Signal:** Blow an emergency whistle or bang a metal pot — sharp metallic and whistle frequencies carry much farther over heavy rain than shouting.\n\n` +
+          `Have you already contacted MERS 999 or Bomba 994 to log your house address for rescue pickup?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'SOP Mencari & Menyelamat (SAR) NADMA' : 'Verified NADMA Search & Rescue SOP',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' },
+              { id: 'f-shelter', label: 'Maklumat PPS terdekat', prompt: 'Di mana pusat pemindahan terdekat?' }
+            ]
+          : [
+              { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' },
+              { id: 'f-shelter', label: 'Nearest shelter details', prompt: 'Where is my nearest shelter?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Isyarat Pasukan Penyelamat' : 'Rescue Signaling Guide',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'drive':
+    case 'drive-roads': {
+      const humaneText = isBm
+        ? `Jangan pandu kenderaan meredah jalan yang dinaiki air banjir. Patah balik dan gunakan laluan alternatif yang lebih tinggi. Kebanyakan kemalangan maut semasa banjir di Malaysia berlaku di dalam kenderaan yang dihanyutkan arus.\n\n` +
+          `• **15 cm air boleh matikan enjin:** Paras air setinggi buku lali (15 cm) sudah mencecah salur udara kereta sedan (hydrolock) dan melumpuhkan sistem brek.\n` +
+          `• **30 cm air mengapungkan kereta:** Arus sedalam 30 cm mempunyai daya tolakan hidraulik yang mampu menghanyutkan kereta ke dalam longkang monsun.\n` +
+          `• **60 cm menghanyutkan SUV & 4WD:** Kenderaan pacuan empat roda juga boleh hilang cengkaman apabila air melepasi separuh tayar.\n\n` +
+          `Adakah anda kini sedang berada di dalam kenderaan, atau ingin menyemak peta laluan selamat ke ${shelterName}?`
+        : `Never drive through flooded roads — turn around and use higher elevation routes. Most flood-related fatalities in Malaysia happen inside vehicles swept away by moving currents.\n\n` +
+          `• **15 cm (6 inches) stalls engines:** Ankle-deep water reaches the air intake of most passenger sedans, causing catastrophic engine hydrolock and brake loss.\n` +
+          `• **30 cm (12 inches) floats cars:** Just 1 foot of moving current generates enough buoyant force to lift a car and sweep it into monsoon drains.\n` +
+          `• **60 cm (2 feet) sweeps away 4WDs:** Even heavy SUVs and pickup trucks lose traction once water rises past half the wheel height.\n\n` +
+          `Are you currently inside a vehicle on the road, or checking the safe route map toward ${shelterName}?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Garis Panduan Keselamatan Jalan Raya Bomba & NADMA' : 'Verified Bomba & NADMA Road Safety SOP',
+        actionPills: [
+          { label: isBm ? `Lihat Laluan Selamat ke ${shelterName}` : `View Safe Route to ${shelterName}`, type: 'map', payload: selectedShelter.id }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-stalled', label: 'Kereta saya mati dalam air', prompt: 'Kereta saya mati dalam air' },
+              { id: 'f-shelter', label: 'PPS selamat terdekat', prompt: 'Di mana pusat pemindahan terdekat?' },
+              { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' }
+            ]
+          : [
+              { id: 'f-stalled', label: 'My car stalled in water', prompt: 'My car stalled in water' },
+              { id: 'f-shelter', label: 'Nearest safe shelter', prompt: 'Where is my nearest shelter?' },
+              { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Keselamatan Pemanduan Banjir' : 'Flood Driving Safety',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'drive-stalled': {
+      const humaneText = isBm
+        ? `Keluar dari kenderaan serta-merta! Jangan tunggu di dalam kereta yang mati enjin sekiranya air di sekeliling sedang meningkat.\n\n` +
+          `• **Buka kunci pintu & tingkap segera:** Buka kunci pintu serta-merta sebelum litar elektronik kereta terputus. Jika pintu berat ditolak air, keluar melalui tingkap.\n` +
+          `• **Tinggalkan kereta & bergerak ke tempat tinggi:** Panjat ke bumbung kenderaan jika arus terlalu deras, atau berjalan berhati-hati ke kaki lima bangunan tinggi berdekatan.\n` +
+          `• **Jangan sesekali hidupkan semula enjin:** Mencuba menghidupkan (crank) enjin yang dimasuki air akan memecahkan blok enjin dan berisiko mencetuskan litar pintas.\n\n` +
+          `Adakah anda sudah berjaya keluar ke tempat tinggi yang selamat, atau anda memerlukan bantuan penyelamat Bomba sekarang?`
+        : `Get out of the vehicle immediately! Do not stay inside a stalled car if surrounding floodwaters are rising.\n\n` +
+          `• **Unlock doors & lower windows right away:** Act before the car battery shorts out. If outside water pressure blocks the door, climb out through the window.\n` +
+          `• **Abandon the car for higher ground:** Move carefully onto an elevated sidewalk or building porch, or climb onto the vehicle roof if currents are swift.\n` +
+          `• **Do NOT attempt to restart the engine:** Cranking a flooded engine locks the cylinders and can trigger electrical shorts.\n\n` +
+          `Are you safely out of the vehicle on high ground, or do you need immediate Bomba rescue dispatch?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'SOP Kecemasan Kenderaan Bomba Malaysia' : 'Bomba Malaysia Stalled Vehicle SOP',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' },
+          { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-shelter', label: 'PPS selamat terdekat', prompt: 'Di mana pusat pemindahan terdekat?' },
+              { id: 'f-signal', label: 'Cara beri isyarat penyelamat', prompt: 'Bagaimana cara beri isyarat kepada pasukan penyelamat?' }
+            ]
+          : [
+              { id: 'f-shelter', label: 'Nearest safe shelter', prompt: 'Where is my nearest shelter?' },
+              { id: 'f-signal', label: 'How to signal rescue teams?', prompt: 'How to signal rescue teams?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Tindakan Enjin Kereta Mati' : 'Stalled Vehicle Evacuation Protocol',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'pack':
+    case 'pack-docs':
+    case 'pack-meds': {
+      const humaneText = isBm
+        ? `Berikut adalah senarai beg kecemasan pantas (Go-Bag 72 Jam) yang disyorkan untuk penduduk **${locName}**. Gunakan satu beg galas supaya kedua-dua tangan anda bebas bergerak:\n\n` +
+          `• **Dokumen dalam plastik kedap air (Ziplock):** Simpan MyKad, pasport, sijil lahir, kad perubatan, dan geran tanah/kenderaan di dalam beg kalis air.\n` +
+          `• **Bekalan ubat penting (minimum 5 hari):** Bawa ubat kronik harian (insulin, darah tinggi, inhaler asma), kit pertolongan cemas, serta keperluan bayi (susu formula & lampin).\n` +
+          `• **Kuasa, lampu & wang tunai kecil:** Bawa telefon bimbit, powerbank bercas penuh, lampu suluh, wisel, dan wang tunai kertas kecil (mesin ATM mungkin tergendala).\n` +
+          `• **Kasut bertutup kukuh:** Pakai kasut sukan atau but — elakkan memakai selipar kerana bahaya serpihan kaca dan lubang longkang tersembunyi.\n\n` +
+          `Adakah anda mempunyai ahli keluarga warga emas, bayi, atau pesakit kronik yang memerlukan persediaan tambahan?`
+        : `Here is the recommended 72-Hour Go-Bag checklist for **${locName}** residents. Pack essentials into a single backpack so both hands remain free:\n\n` +
+          `• **Waterproofed vital documents:** Seal MyKad, passports, birth certificates, medical cards, and property grants inside airtight ziplock bags.\n` +
+          `• **5-day critical medications & infant care:** Pack daily prescription meds (insulin, blood pressure, inhalers), basic first-aid, and baby formula/diapers.\n` +
+          `• **Power, light & small cash:** Include your phone, a fully charged powerbank, flashlight, emergency whistle, and small Ringgit notes (in case ATMs/card terminals go offline).\n` +
+          `• **Sturdy closed footwear:** Wear running shoes or boots — never flip-flops or bare feet due to submerged glass and open drains.\n\n` +
+          `Do you have elderly family members, infants, or special medical needs to plan for?`;
+
+      const pills: ChatActionPill[] = riskLevel !== 'safe'
+        ? [{ label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }]
+        : [];
+
+      return {
+        humaneText,
+        authority: isBm ? 'Senarai Semak 72 Jam NADMA & Pertahanan Awam' : 'Verified NADMA & APM 72-Hour Kit SOP',
+        actionPills: pills,
+        followUps: isBm
+          ? [
+              { id: 'f-shelter', label: 'Di mana PPS terdekat?', prompt: 'Di mana pusat pemindahan terdekat?' },
+              { id: 'f-power', label: 'Perlukah tutup suis elektrik?', prompt: 'Perlukah saya tutup suis utama elektrik?' },
+              { id: 'f-drive', label: 'Keselamatan memandu', prompt: 'Bolehkah saya pandu kereta redah air?' }
+            ]
+          : [
+              { id: 'f-shelter', label: 'Where is my nearest shelter?', prompt: 'Where is my nearest shelter?' },
+              { id: 'f-power', label: 'Should I cut power now?', prompt: 'Should I cut power now?' },
+              { id: 'f-drive', label: 'Flood driving safety', prompt: 'Is it safe to drive?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Senarai Beg Kecemasan Pantas' : 'Fast Evacuation Grab Bag SOP',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'shelter':
+    case 'shelter-route': {
+      const shelterAddr = selectedShelter.address;
+      const shelterPhone = selectedShelter.phone;
+      const shelterCap = `${selectedShelter.capacityCurrent}/${selectedShelter.capacityTotal}`;
+
+      const humaneText = isBm
+        ? `Pusat Pemindahan Sementara (PPS) rasmi dan terdekat untuk kawasan **${locName}** ialah **${shelterName}**:\n\n` +
+          `• **Jarak & Masa Perjalanan:** ${shelterDist} km dari lokasi anda (~${shelterWalk} minit berjalan kaki atau 3 minit memandu).\n` +
+          `• **Kapasiti & Status:** ${shelterCap} penghuni berdaftar (Status: **DIBUKA** & sedia menerima penduduk).\n` +
+          `• **Kemudahan Tersedia:** Makanan panas, air minuman bersih, ruang tidur, pos pemeriksaan kesihatan, dan punca kuasa pengecasan.\n` +
+          `• **Alamat & Talian:** ${shelterAddr} (Tel: ${shelterPhone}).\n\n` +
+          `Klik butang peta di bawah untuk melihat laluan selamat yang mengelakkan kawasan berisiko banjir.`
+        : `Your nearest verified evacuation shelter (PPS) for **${locName}** is **${shelterName}**:\n\n` +
+          `• **Distance & Travel Time:** ${shelterDist} km away (~${shelterWalk} min walk, or 3 min drive via clear roads).\n` +
+          `• **Capacity & Status:** ${shelterCap} registered evacuees (Status: **OPEN** with available space).\n` +
+          `• **Amenities Available:** Hot meals, clean drinking water, bedding, medical post, and emergency charging stations.\n` +
+          `• **Address & Contact:** ${shelterAddr} (Tel: ${shelterPhone}).\n\n` +
+          `Tap the map button below to view the safe evacuation route around low-lying hazard zones.`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Pangkalan Data PPS JKM & NADMA' : 'Verified JKM & NADMA Shelter Registry',
+        actionPills: [
+          { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id },
+          { label: isBm ? `Hubungi PPS (${shelterPhone})` : `Call Shelter (${shelterPhone})`, type: 'call', payload: shelterPhone }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-pack', label: 'Senarai beg kecemasan', prompt: 'Apa yang patut saya kemas sekarang?' },
+              { id: 'f-power', label: 'Tutup suis utama sebelum keluar?', prompt: 'Perlukah saya tutup suis utama elektrik?' },
+              { id: 'f-drive', label: 'Selamatkah memandu ke PPS?', prompt: 'Bolehkah saya pandu kereta redah air?' }
+            ]
+          : [
+              { id: 'f-pack', label: 'Emergency bag checklist', prompt: 'What should I pack right now?' },
+              { id: 'f-power', label: 'Cut power before leaving?', prompt: 'Should I cut power now?' },
+              { id: 'f-drive', label: 'Is it safe to drive there?', prompt: 'Is it safe to drive?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Maklumat Pusat Pemindahan Rasmi' : 'Official Evacuation Shelter Info',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'haze': {
+      const isHealthyAir = ipuVal <= 100;
+      const humaneText = isBm
+        ? `Bacaan Indeks Pencemaran Udara (IPU) semasa bagi kawasan **${locName}** ialah **${ipuVal} (${ipuCatLabel})**.\n\n` +
+          (isHealthyAir
+            ? `• **Kualiti Udara Terkawal:** Tiada amaran jerebu kritikal pada masa ini. Aktiviti luar boleh dijalankan seperti biasa.\n` +
+              `• **Golongan Sensitif:** Individu yang menghidap asma atau masalah pernafasan disarankan sentiasa membawa inhaler jika berada di luar.\n\n` +
+              `Adakah anda ingin menyemak ramalan cuaca hujan atau lokasi pusat pemindahan terdekat?`
+            : `• **Hadkan aktiviti luar:** Tutup tingkap dan pintu rapat bagi mengurangkan kemasukan zarah halus PM2.5 ke dalam rumah.\n` +
+              `• **Gunakan pelitup muka N95/KF94:** Pelitup pembedahan biasa tidak dapat menapis zarah halus jerebu dengan berkesan.\n` +
+              `• **Minum air secukupnya:** Pastikan penghidap asma, kanak-kanak, dan warga emas kekal di ruang berudara bersih.\n\n` +
+              `Adakah sesiapa di rumah anda mengalami sesak nafas, batuk berpanjangan, atau pedih mata?`)
+        : `Current Air Pollutant Index (IPU) telemetry for **${locName}** is **${ipuVal} (${ipuCatLabel})**.\n\n` +
+          (isHealthyAir
+            ? `• **Air Quality is Acceptable:** No haze advisory is currently in effect, and normal outdoor activities are safe.\n` +
+              `• **Sensitive Groups:** Residents with asthma or chronic respiratory conditions should still keep their prescribed inhalers handy.\n\n` +
+              `Would you like to check the local rainfall forecast or your nearest designated shelter?`
+            : `• **Stay indoors with windows closed:** Keep exterior doors and vents shut to prevent fine PM2.5 particles from accumulating indoors.\n` +
+              `• **Wear N95 or KF94 masks outdoors:** Standard surgical masks cannot filter fine haze particulates effectively.\n` +
+              `• **Hydrate regularly:** Drink plenty of water and keep children, the elderly, and asthma patients indoors.\n\n` +
+              `Is anyone in your household experiencing shortness of breath, coughing, or eye irritation?`);
+
+      return {
+        humaneText,
+        authority: isBm ? 'Garis Panduan Kualiti Udara JAS & KKM' : 'Verified DOE APIMS & MOH Air Quality Guidance',
+        actionPills: [],
+        followUps: isBm
+          ? [
+              { id: 'f-weather', label: 'Semak cuaca & hujan', prompt: 'Bagaimana keadaan cuaca dan hujan sekarang?' },
+              { id: 'f-shelter', label: 'Di mana PPS terdekat?', prompt: 'Di mana pusat pemindahan terdekat?' }
+            ]
+          : [
+              { id: 'f-weather', label: 'Check weather & rain', prompt: 'How is the weather and rainfall right now?' },
+              { id: 'f-shelter', label: 'Where is my nearest shelter?', prompt: 'Where is my nearest shelter?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Panduan Kualiti Udara IPU' : 'Air Quality & IPU Status',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'sos-hotline': {
+      const humaneText = isBm
+        ? `Berikut adalah talian kecemasan rasmi 24 jam bagi kawasan **${locName}** dan seluruh Perak:\n\n` +
+          `• **MERS 999 (999):** Polis, Ambulans & Penyelamatan Kecemasan Nyawa.\n` +
+          `• **Bomba & Penyelamat (994):** Penyelamatan Banjir, Bot Kecemasan & Kebakaran.\n` +
+          `• **TNB Careline (15454):** Putus Bekalan Elektrik Kecemasan & Kabel Tumbang.\n` +
+          `• **Talian Kasih JKM (15999):** Bantuan Kebajikan, Makanan & Pendaftaran PPS.\n\n` +
+          `Jika anda dalam situasi kecemasan sekarang, tekan butang SOS di bawah untuk menghantar koordinat GPS anda.`
+        : `Here are the verified 24/7 emergency dispatch hotlines for **${locName}** and Perak:\n\n` +
+          `• **MERS 999 (999):** Police, Ambulance & Life-Threatening Emergencies.\n` +
+          `• **Bomba & Rescue (994):** Flood Boat Evacuation & Fire Rescue.\n` +
+          `• **TNB Careline (15454):** Emergency Power Cutoff & Downed Power Lines.\n` +
+          `• **Talian Kasih JKM (15999):** Welfare Aid, Relief Supplies & Shelter Support.\n\n` +
+          `If you need immediate rescue assistance, tap the SOS button below to lock and share your GPS coordinates.`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Direktori Kecemasan Rasmi NADMA' : 'Verified NADMA Emergency Directory',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' },
+          { label: isBm ? 'Hubungi TNB (15454)' : 'Call TNB (15454)', type: 'call', payload: '15454' }
+        ],
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Talian Kecemasan 24 Jam' : '24/7 Emergency Hotlines',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'unmatched':
+    default: {
+      const cleanQuery = userText.trim().slice(0, 60);
+      const humaneText = isBm
+        ? `Saya pembantu keselamatan Terra Guard anda bagi kawasan **${locName}** (kini dalam **${alertStatus}**, ${weatherDesc.toLowerCase()}). Saya kurang pasti cara terbaik menjawab *"${cleanQuery}"*, tetapi saya sedia membantu anda dengan perkara berikut:\n\n` +
+          `• **Cuaca & IPU Semasa:** Semak ramalan hujan (${rainForecast}), suhu (${tempVal}), dan kualiti udara (IPU ${ipuVal}).\n` +
+          `• **Pusat Pemindahan (PPS):** Maklumat kapasiti dan arah laluan ke **${shelterName}** (${shelterDist} km).\n` +
+          `• **Panduan Keselamatan:** Cara mematikan suis utama elektrik (DB box), keselamatan memandu ketika banjir, atau senarai beg kecemasan 72 jam.\n\n` +
+          `Pilih salah satu topik di bawah atau tanya soalan keselamatan yang anda perlukan sekarang.`
+        : `I'm your Terra Guard safety assistant for **${locName}** (currently in **${alertStatus}**, ${weatherDesc.toLowerCase()}). I didn't quite catch how to help with *"${cleanQuery}"*, but I can help you right away with:\n\n` +
+          `• **Live Weather & IPU:** Check rainfall forecasts (${rainForecast}), temperature (${tempVal}), and air quality (IPU ${ipuVal}).\n` +
+          `• **Nearest Safe Shelter:** Get capacity details and directions to **${shelterName}** (${shelterDist} km away).\n` +
+          `• **Emergency Protocols:** Step-by-step guidance on main electrical breakers, flood driving safety, or packing a 72-hour emergency kit.\n\n` +
+          `Tap one of the topics below or let me know what you'd like to check.`;
+
+      const pills: ChatActionPill[] = riskLevel === 'danger'
+        ? [
+            { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id },
+            { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' }
+          ]
+        : [];
+
+      return {
+        humaneText,
+        authority: isBm ? 'Pembantu Keselamatan Terra Guard' : 'Terra Guard Safety Assistant',
+        actionPills: pills,
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Bantuan Keselamatan' : 'Safety Assistant',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+  }
+}
+
+/**
+ * Backward compatibility wrapper for existing callers of buildEnrichedTriageReply.
  */
 export function buildEnrichedTriageReply(
   key: 'pack' | 'drive' | 'power' | 'trapped',
@@ -145,48 +907,24 @@ export function buildEnrichedTriageReply(
   scenario: ScenarioData,
   selectedShelter: ShelterInfo
 ) {
-  const base = VERIFIED_TRIAGE_PROTOCOLS[key] || VERIFIED_TRIAGE_PROTOCOLS.pack;
-  const isBm = lang === 'bm';
-
-  const shelterLineEn = `Official Evacuation Point for ${scenario.locationName}: ${selectedShelter.name} (${selectedShelter.distanceKm} km, ~${selectedShelter.walkMinutes} min walk, Capacity: ${selectedShelter.capacityCurrent}/${selectedShelter.capacityTotal} at ${selectedShelter.address}).`;
-  const shelterLineBm = `Pusat Pemindahan Rasmi (PPS) kawasan ${scenario.locationName}: ${selectedShelter.nameBm || selectedShelter.name} (${selectedShelter.distanceKm} km, ~${selectedShelter.walkMinutes} min jalan kaki, Kapasiti: ${selectedShelter.capacityCurrent}/${selectedShelter.capacityTotal} di ${selectedShelter.address}).`;
-
-  const steps = isBm ? [...base.stepsBm] : [...base.stepsEn];
-  steps.push(isBm ? shelterLineBm : shelterLineEn);
-
+  const reply = buildHumaneSafetyReply(key, lang, scenario, selectedShelter, null);
   return {
-    title: isBm ? base.titleBm : base.titleEn,
-    verificationSummary: isBm ? base.summaryBm : base.summaryEn,
-    steps,
-    suggestions: isBm ? base.suggestionsBm : base.suggestionsEn,
-    hotlines: base.hotlines,
-    sourcesChecked: base.sourcesChecked,
-    source: 'offline' as const
+    title: reply.title,
+    verificationSummary: reply.authority,
+    steps: [reply.humaneText],
+    suggestions: reply.followUps.map(f => f.prompt),
+    hotlines: VERIFIED_EMERGENCY_HOTLINES,
+    sourcesChecked: ['NADMA Civil Defence Protocol', 'TNB Emergency Code', 'Bomba Malaysia SOP'],
+    source: 'offline' as const,
+    humaneReply: reply
   };
 }
 
-/**
- * Fast detection of triage chip keywords for instant local execution with 0 model calls.
- */
 export function detectTriageIntent(text: string): 'pack' | 'drive' | 'power' | 'trapped' | null {
-  const lower = text.toLowerCase().trim();
-
-  // 1. Pack / checklist
-  if (/\b(pack|kemas|bag|beg|barang|dokumen|mykad|bawa|keperluan|bekalan|checklist)\b/.test(lower)) {
-    return 'pack';
-  }
-  // 2. Drive / car
-  if (/\b(drive|pandu|car|kereta|redah|kenderaan|jalan|motor|harung|arung|harungi)\b/.test(lower)) {
-    return 'drive';
-  }
-  // 3. Power / electricity
-  if (/\b(power|elektrik|suis|breaker|mcb|plug|soket|tenaga|tnb|fuse|fius|renjatan)\b/.test(lower)) {
-    return 'power';
-  }
-  // 4. Trapped / water entering
-  if (/\b(trap|terperangkap|house|rumah|masuk|rising|naik|bumbung|roof|banjir kilat|lemas|selamat)\b/.test(lower)) {
-    return 'trapped';
-  }
-
+  const intent = detectDetailedIntent(text);
+  if (intent.startsWith('power')) return 'power';
+  if (intent.startsWith('drive')) return 'drive';
+  if (intent.startsWith('pack')) return 'pack';
+  if (intent.startsWith('trapped') || intent === 'shelter' || intent === 'shelter-route') return 'trapped';
   return null;
 }
