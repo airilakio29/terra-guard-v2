@@ -104,18 +104,25 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       }}
     >
       <div className="splash-center">
-        {/* Large centered Terra Guard logo with calm breathing scale and glow */}
+        {/* Large centered Terra Guard logo over subtle red-amber ambient glow */}
         <div className="splash-logo-wrap">
+          <div className="splash-ambient-glow" aria-hidden="true" />
           <Logo
-            size={190}
+            size={184}
             variant="splash"
             withGlow
+            withBadge={false}
             className="splash-main-logo"
             language={language}
           />
         </div>
 
-        {/* Small sharp horizontal indicator (120px x 3px) with sliding square bar */}
+        {/* Clean tracked uppercase subtitle */}
+        <div className="splash-subtitle-track">
+          PERAK CITIZEN DISASTER COMPANION
+        </div>
+
+        {/* Theme-aware progress bar on bg-slate-800 track */}
         <div
           className="splash-loader-track"
           role="progressbar"
