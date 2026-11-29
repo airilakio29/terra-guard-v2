@@ -139,7 +139,7 @@
    THEME TOKEN REGISTRY & TYPOGRAPHY ENFORCEMENT
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Default Theme Fallback (Terra Classic) */
+/* Default Theme Fallback (Perak Sejahtera) */
 :root {
   --font-heading: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-body: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -147,150 +147,185 @@
   --letter-spacing-heading: -0.02em;
   --font-base-size: 15px;
 
-  --bg-page-gradient: #F8FAFC;
-  --bg-surface-alt: #F1F5F9;
-  --bg-overlay: rgba(15, 23, 42, 0.65);
+  --bg-canvas: #FAF9F6;
+  --bg-page-gradient: #FAF9F6;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #F5F4F0;
+  --bg-subtle: #F5F4F0;
+  --bg-chip: #F3F2EE;
+  --bg-overlay: rgba(17, 24, 39, 0.68);
   --bg-sheet: #FFFFFF;
 
-  --text-link: #0284C7;
-  --brand-contrast: #FFFFFF;
-  --brand-accent: #059669;
-  --brand-accent-contrast: #FFFFFF;
-  --brand-glow: rgba(2, 132, 199, 0.22);
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --text-slate-400: #9CA3AF;
+  --text-slate-700: #374151;
+  --text-inverse: #FFFFFF;
+  --text-link: #CA8A04;
+
+  --brand-primary: #CA8A04;
+  --brand-hover: #A16207;
+  --brand-contrast: #111827;
+  --brand-accent: #EAB308;
+  --brand-accent-contrast: #111827;
+  --brand-surface: #FEFCE8;
+  --brand-border: #CA8A04;
+  --brand-glow: rgba(234, 179, 8, 0.25);
+
+  --border-subtle: #E7E5E4;
+  --border-strong: #D6D3D1;
 
   --input-bg: #FFFFFF;
-  --input-border: #E2E8F0;
-  --input-focus-ring: rgba(2, 132, 199, 0.2);
-  --input-placeholder: #94A3B8;
+  --input-border: #E7E5E4;
+  --input-focus-ring: rgba(202, 138, 4, 0.25);
+  --input-placeholder: #9CA3AF;
 
-  --btn-filled-bg: #0284C7;
-  --btn-filled-text: #FFFFFF;
-  --btn-filled-hover: #0369A1;
+  /* Royal Perak Gold filled buttons (#EAB308 with #111827 obsidian text for WCAG AA) */
+  --btn-filled-bg: #EAB308;
+  --btn-filled-text: #111827;
+  --btn-filled-hover: #CA8A04;
   --btn-outlined-bg: #FFFFFF;
-  --btn-outlined-border: #E2E8F0;
-  --btn-outlined-text: #0F172A;
-  --btn-outlined-hover: #F8FAFC;
+  --btn-outlined-border: #E7E5E4;
+  --btn-outlined-text: #111827;
+  --btn-outlined-hover: #FAF9F6;
   --btn-ghost-bg: transparent;
-  --btn-ghost-text: #475569;
-  --btn-ghost-hover: #F1F5F9;
-  --btn-disabled-bg: #E2E8F0;
-  --btn-disabled-text: #94A3B8;
-  --btn-disabled-border: #E2E8F0;
+  --btn-ghost-text: #4B5563;
+  --btn-ghost-hover: #F5F4F0;
+  --btn-disabled-bg: #E7E5E4;
+  --btn-disabled-text: #9CA3AF;
+  --btn-disabled-border: #E7E5E4;
 
   --nav-bg: rgba(255, 255, 255, 0.95);
-  --nav-border: #E2E8F0;
-  --nav-item-active: #0284C7;
-  --nav-item-inactive: #94A3B8;
-  --header-bg: rgba(255, 255, 255, 0.90);
-  --header-border: rgba(226, 232, 240, 0.80);
+  --nav-border: #E7E5E4;
+  --nav-item-active: #CA8A04;
+  --nav-item-inactive: #9CA3AF;
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --header-border: #E7E5E4;
+  --header-accent-stripe: linear-gradient(90deg, #FFFFFF 0%, #FFFFFF 33.33%, #EAB308 33.33%, #EAB308 66.66%, #111827 66.66%, #111827 100%);
 
-  --splash-bg: #F8FAFC;
-  --splash-glow: rgba(2, 132, 199, 0.2);
-  --splash-card-bg: #FFFFFF;
-  --splash-card-border: #E2E8F0;
-  --splash-text-primary: #0F172A;
-  --splash-text-muted: #64748B;
-  --splash-progress-track: rgba(15, 23, 42, 0.08);
-  --splash-progress-bar: linear-gradient(90deg, #0284C7 0%, #38BDF8 100%);
+  /* High-Impact Deep Obsidian/Slate Loading Screen Tokens */
+  --splash-bg: linear-gradient(180deg, #020617 0%, #0F172A 50%, #020617 100%);
+  --splash-glow: rgba(220, 38, 38, 0.22);
+  --splash-card-bg: #0F172A;
+  --splash-card-border: #1E293B;
+  --splash-text-primary: #FFFFFF;
+  --splash-text-muted: #94A3B8;
+  --splash-progress-track: #1E293B;
+  --splash-progress-bar: #EAB308;
 
-  --auth-bg: #F8FAFC;
+  /* Dark Obsidian Logo Container on Light Themes */
+  --logo-badge-bg: #0F172A;
+  --logo-badge-ring: rgba(15, 23, 42, 0.14);
+
+  --auth-bg: #FAF9F6;
   --auth-card-bg: #FFFFFF;
-  --auth-card-border: rgba(226, 232, 240, 0.8);
-  --auth-blob-1: radial-gradient(circle, #E0F2FE 0%, transparent 70%);
-  --auth-blob-2: radial-gradient(circle, #ECFDF5 0%, transparent 70%);
-  --auth-blob-3: radial-gradient(circle, #F1F5F9 0%, transparent 70%);
-  --auth-toggle-bg: #F1F5F9;
-  --auth-toggle-active-bg: #0284C7;
-  --auth-toggle-active-text: #FFFFFF;
+  --auth-card-border: #E7E5E4;
+  --auth-blob-1: radial-gradient(circle, #FEF9C3 0%, transparent 70%);
+  --auth-blob-2: radial-gradient(circle, #F5F5F4 0%, transparent 70%);
+  --auth-blob-3: radial-gradient(circle, #FEFCE8 0%, transparent 70%);
+  --auth-toggle-bg: #F5F4F0;
+  --auth-toggle-active-bg: #EAB308;
+  --auth-toggle-active-text: #111827;
   --auth-field-bg: #FFFFFF;
-  --auth-field-border: #E2E8F0;
-  --auth-field-text: #0F172A;
-  --auth-field-placeholder: #94A3B8;
+  --auth-field-border: #E7E5E4;
+  --auth-field-text: #111827;
+  --auth-field-placeholder: #9CA3AF;
 
-  --map-land: #F1F5F9;
+  --map-land: #F5F4F0;
   --map-water: #BAE6FD;
   --map-water-dark: #38BDF8;
   --map-water-label: #0369A1;
-  --map-road-secondary: #CBD5E1;
-  --map-road-major: #94A3B8;
+  --map-road-secondary: #D6D3D1;
+  --map-road-major: #A8A29E;
   --map-road-stripe: #FFFFFF;
-  --map-road-artery: #64748B;
-  --map-road-artery-stripe: #F8FAFC;
-  --map-label-primary: #0F172A;
-  --map-label-secondary: #475569;
-  --map-user-pin: #0284C7;
+  --map-road-artery: #78716C;
+  --map-road-artery-stripe: #FAF9F6;
+  --map-label-primary: #111827;
+  --map-label-secondary: #4B5563;
+  --map-user-pin: #CA8A04;
   --map-shelter-pin: #059669;
   --map-route: #059669;
 
   --cropper-bg: #0F172A;
-  --cropper-viewport-border: #FFFFFF;
+  --cropper-viewport-border: #EAB308;
   --cropper-overlay: rgba(15, 23, 42, 0.75);
 
-  --scrollbar-thumb: #CBD5E1;
-  --scrollbar-thumb-hover: #94A3B8;
+  --scrollbar-thumb: #D6D3D1;
+  --scrollbar-thumb-hover: #A8A29E;
   --scrollbar-track: transparent;
   --desktop-bar-bg: #FFFFFF;
-  --desktop-bar-text: #475569;
-  --desktop-bar-border: #E2E8F0;
+  --desktop-bar-text: #111827;
+  --desktop-bar-border: #E7E5E4;
 
   /* Logo, Badge & Neutral Containers */
-  --logo-shadow: rgba(15, 23, 42, 0.16);
+  --logo-shadow: rgba(2, 6, 23, 0.35);
   --neutral-container-bg: #FFFFFF;
-  --neutral-container-border: #E2E8F0;
+  --neutral-container-border: #E7E5E4;
 
   /* Gradient System Tokens */
-  --gradient-page: #F8FAFC;
+  --gradient-page: #FAF9F6;
   --gradient-header: none;
   --gradient-nav: none;
-  --gradient-primary-button: #0284C7;
-  --gradient-card-accent: linear-gradient(90deg, #0284C7 0%, #059669 100%);
-  --gradient-splash: #F8FAFC;
+  --gradient-primary-button: #EAB308;
+  --gradient-card-accent: linear-gradient(90deg, #EAB308 0%, #CA8A04 100%);
+  --gradient-splash: linear-gradient(180deg, #020617 0%, #0F172A 50%, #020617 100%);
   --gradient-splash-anim: none;
-  --gradient-login: #F8FAFC;
+  --gradient-login: #FAF9F6;
   --gradient-status-neutral: #FFFFFF;
-  --gradient-chip-active: #0284C7;
+  --gradient-chip-active: #EAB308;
 }
 
-/* ─── TERRA CLASSIC (LIGHT) ─────────────────────────── */
+/* ─── 1. PERAK SEJAHTERA (WHITE, OBSIDIAN BLACK & ROYAL GOLD) ─────────────── */
 [data-theme="terra-classic"] {
-  --bg-canvas: #F8FAFC;
-  --bg-page-gradient: #F8FAFC;
+  --bg-canvas: #FAF9F6;
+  --bg-page-gradient: #FAF9F6;
   --bg-surface: #FFFFFF;
-  --bg-surface-alt: #F1F5F9;
-  --bg-subtle: #F8FAFC;
-  --bg-chip: #F1F5F9;
-  --bg-overlay: rgba(15, 23, 42, 0.65);
+  --bg-surface-alt: #F5F4F0;
+  --bg-subtle: #F5F4F0;
+  --bg-chip: #F3F2EE;
+  --bg-overlay: rgba(17, 24, 39, 0.68);
   --bg-sheet: #FFFFFF;
 
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
-  --text-slate-400: #94A3B8;
-  --text-slate-700: #334155;
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --text-slate-400: #9CA3AF;
+  --text-slate-700: #374151;
   --text-inverse: #FFFFFF;
-  --text-link: #0284C7;
+  --text-link: #CA8A04;
 
-  --brand-primary: #0284C7;
-  --brand-hover: #0369A1;
-  --brand-contrast: #FFFFFF;
-  --brand-accent: #059669;
-  --brand-accent-contrast: #FFFFFF;
-  --brand-surface: #F0F9FF;
-  --brand-border: #BAE6FD;
-  --brand-glow: rgba(2, 132, 199, 0.22);
+  --brand-primary: #CA8A04;
+  --brand-hover: #A16207;
+  --brand-contrast: #111827;
+  --brand-accent: #EAB308;
+  --brand-accent-contrast: #111827;
+  --brand-surface: #FEFCE8;
+  --brand-border: #CA8A04;
+  --brand-glow: rgba(234, 179, 8, 0.25);
 
-  --border-subtle: rgba(226, 232, 240, 0.75);
-  --border-strong: #CBD5E1;
+  --border-subtle: #E7E5E4;
+  --border-strong: #D6D3D1;
+
+  --btn-filled-bg: #EAB308;
+  --btn-filled-text: #111827;
+  --btn-filled-hover: #CA8A04;
 
   --nav-bg: rgba(255, 255, 255, 0.95);
-  --nav-border: #E2E8F0;
-  --nav-item-active: #0284C7;
-  --nav-item-inactive: #94A3B8;
-  --header-bg: rgba(255, 255, 255, 0.90);
-  --header-border: rgba(226, 232, 240, 0.80);
+  --nav-border: #E7E5E4;
+  --nav-item-active: #CA8A04;
+  --nav-item-inactive: #9CA3AF;
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --header-border: #E7E5E4;
+  --header-accent-stripe: linear-gradient(90deg, #FFFFFF 0%, #FFFFFF 33.33%, #EAB308 33.33%, #EAB308 66.66%, #111827 66.66%, #111827 100%);
+
+  --splash-progress-track: #1E293B;
+  --splash-progress-bar: #EAB308;
+  --logo-badge-bg: #0F172A;
+  --logo-badge-ring: rgba(15, 23, 42, 0.14);
 }
 
-/* ─── MONSOON SLATE (DARK) ─────────────────────────── */
+/* ─── 2. MONSOON SLATE (DARK) ─────────────────────────── */
 [data-theme="monsoon"] {
   --bg-canvas: #0D1117;
   --bg-page-gradient: #0D1117;
@@ -340,6 +375,12 @@
   --nav-item-inactive: #8B949E;
   --header-bg: rgba(22, 27, 34, 0.90);
   --header-border: #30363D;
+  --header-accent-stripe: none;
+
+  --splash-progress-track: #1E293B;
+  --splash-progress-bar: #38BDF8;
+  --logo-badge-bg: #161B22;
+  --logo-badge-ring: #30363D;
 
   --map-land: #1A202C;
   --map-water: #112338;
@@ -360,7 +401,7 @@
   --neutral-container-border: #30363D;
 }
 
-/* ─── CIVIC DAYLIGHT (FORMER SIME DARBY — NOW CLEAN NEUTRAL SLATE/INDIGO) ─── */
+/* ─── 3. CIVIC DAYLIGHT (CLEAN NEUTRAL SLATE & INDIGO) ─────────────────────── */
 [data-theme="sime-darby"] {
   --bg-canvas: #F8FAFC;
   --bg-page-gradient: #F8FAFC;
@@ -401,6 +442,12 @@
   --nav-item-inactive: #94A3B8;
   --header-bg: rgba(255, 255, 255, 0.90);
   --header-border: rgba(226, 232, 240, 0.80);
+  --header-accent-stripe: none;
+
+  --splash-progress-track: #1E293B;
+  --splash-progress-bar: #6366F1;
+  --logo-badge-bg: #0F172A;
+  --logo-badge-ring: rgba(15, 23, 42, 0.14);
 
   --neutral-container-bg: #FFFFFF;
   --neutral-container-border: #E2E8F0;
@@ -551,8 +598,9 @@ html, body {
   }
 }
 
-/* Top App Bar (Clean Translucent White Bar: bg-white/90 backdrop-blur-md border-b border-slate-200/80) */
+/* Top App Bar (Clean Translucent White Bar with Subtle Perak Tri-Color Hairline Accent) */
 .top-bar {
+  position: relative;
   background: var(--header-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -563,6 +611,17 @@ html, body {
   justify-content: space-between;
   flex-shrink: 0;
   z-index: 20;
+}
+
+[data-theme="terra-classic"] .top-bar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--header-accent-stripe);
+  pointer-events: none;
 }
 
 .top-bar__brand {
@@ -855,8 +914,8 @@ html, body {
 }
 
 .location-strip__btn--primary {
-  background: var(--brand-primary);
-  color: var(--on-vivid);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border-color: var(--brand-primary);
 }
 
@@ -1276,8 +1335,8 @@ html, body {
 }
 
 .map-filter-pill.active {
-  background: var(--brand-primary);
-  color: var(--text-inverse);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border-color: var(--brand-primary);
 }
 
@@ -1355,8 +1414,8 @@ html, body {
 }
 
 .map-floating-layer-pill.active {
-  background: var(--brand-primary);
-  color: var(--on-vivid);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border-color: var(--brand-primary);
 }
 
@@ -1635,8 +1694,8 @@ html, body {
 }
 
 .chat-bubble--user {
-  background: var(--brand-primary);
-  color: var(--text-inverse);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   align-self: flex-end;
   border-bottom-right-radius: 4px;
   box-shadow: var(--shadow-xs);
@@ -1761,8 +1820,8 @@ html, body {
 }
 
 .chat-send-btn {
-  background: var(--brand-primary);
-  color: var(--text-inverse);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border: none;
   border-radius: 50%;
   width: 38px;
@@ -2677,8 +2736,8 @@ html, body {
 .auth-submit {
   width: 100%;
   padding: 12px;
-  background: var(--brand-primary);
-  color: var(--brand-contrast);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border: none;
   border-radius: var(--radius-xs);
   font-size: 14px;
@@ -2807,7 +2866,7 @@ html, body {
    SPLASH SCREEN & APP TRANSITIONS
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── Fullscreen Splash (Task 1 & Task 2) ─────────────────────────────────── */
+/* ── High-Impact Deep Obsidian Splash Screen & Logo Contrast System ───────── */
 .splash-screen {
   position: fixed;
   inset: 0;
@@ -2841,73 +2900,93 @@ html, body {
   position: relative;
 }
 
+/* Soft Red-Amber Ambient Glow behind the logo (bg-red-600/20 blur-2xl rounded-full) */
+.splash-ambient-glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 9999px;
+  background: var(--splash-glow);
+  filter: blur(42px);
+  pointer-events: none;
+  z-index: 0;
+  animation: splashHaloPulse 2.4s ease-in-out infinite;
+}
+
 .splash-main-logo {
-  width: clamp(160px, 50vw, 220px) !important;
-  height: clamp(160px, 50vw, 220px) !important;
+  position: relative;
+  z-index: 1;
+  width: clamp(160px, 46vw, 210px) !important;
+  height: clamp(160px, 46vw, 210px) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .splash-main-logo .terra-logo-img {
   width: 100% !important;
   height: 100% !important;
-  max-width: 220px;
-  max-height: 220px;
+  max-width: 210px;
+  max-height: 210px;
   object-fit: contain;
 }
 
-/* Calm breathing animation (slow scale from 1.0 to 1.06 with soft matching glow, ~2s loop) */
+/* Calm breathing animation */
 .splash-main-logo .terra-logo-img--breathe {
-  animation: splashLogoBreathe 2s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.splash-main-logo .terra-logo-halo {
-  animation: splashHaloPulse 2s ease-in-out infinite;
+  animation: splashLogoBreathe 2.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 @keyframes splashLogoBreathe {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.94;
-    filter: drop-shadow(0 2px 8px var(--logo-shadow));
+    opacity: 0.96;
   }
   50% {
-    transform: scale(1.06);
+    transform: scale(1.05);
     opacity: 1;
-    filter: drop-shadow(0 4px 18px var(--brand-glow));
   }
 }
 
 @keyframes splashHaloPulse {
   0%, 100% {
-    transform: scale(0.98);
-    opacity: 0.45;
+    transform: scale(0.95);
+    opacity: 0.65;
   }
   50% {
-    transform: scale(1.08);
-    opacity: 0.85;
+    transform: scale(1.12);
+    opacity: 1;
   }
 }
 
-/* Small, sharp horizontal loading indicator (120px wide x 3px high) */
+.splash-subtitle-track {
+  margin-top: 16px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--splash-text-muted);
+}
+
+/* Theme-aware loading indicator on bg-slate-800 track */
 .splash-loader-track {
-  width: 120px;
-  height: 3px;
-  background: var(--border-subtle);
+  width: 136px;
+  height: 4px;
+  background: var(--splash-progress-track);
   position: relative;
   overflow: hidden;
-  margin-top: 28px;
-  border-radius: var(--radius-none);
+  margin-top: 22px;
+  border-radius: var(--radius-full);
 }
 
 .splash-loader-bar {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 42px;
-  background: var(--brand-primary);
-  border-radius: var(--radius-none);
-  animation: splashBarSlide 1.5s ease-in-out infinite alternate;
+  width: 48px;
+  background: var(--splash-progress-bar);
+  border-radius: var(--radius-full);
+  animation: splashBarSlide 1.4s ease-in-out infinite alternate;
   will-change: transform;
 }
 
@@ -2916,7 +2995,7 @@ html, body {
     transform: translateX(0);
   }
   100% {
-    transform: translateX(78px);
+    transform: translateX(88px);
   }
 }
 
@@ -2938,7 +3017,7 @@ html, body {
 /* Respect prefers-reduced-motion and data-reduce-motion */
 @media (prefers-reduced-motion: reduce) {
   .splash-main-logo .terra-logo-img--breathe,
-  .splash-main-logo .terra-logo-halo {
+  .splash-ambient-glow {
     animation: none !important;
     transform: scale(1) !important;
   }
@@ -2950,7 +3029,7 @@ html, body {
 }
 
 [data-reduce-motion="true"] .splash-main-logo .terra-logo-img--breathe,
-[data-reduce-motion="true"] .splash-main-logo .terra-logo-halo {
+[data-reduce-motion="true"] .splash-ambient-glow {
   animation: none !important;
   transform: scale(1) !important;
 }
@@ -2970,7 +3049,7 @@ html, body {
   }
 }
 
-/* ── Universal Terra Guard Logo Component ────────────────────────────────── */
+/* ── Universal Terra Guard Logo Component (Sleek Dark Obsidian Rounded Container) */
 .terra-logo-container {
   display: inline-flex;
   align-items: center;
@@ -2980,50 +3059,28 @@ html, body {
   vertical-align: middle;
 }
 
-.terra-logo-container--badge {
-  background: var(--neutral-container-bg);
-  border: 1px solid var(--neutral-container-border);
-  border-radius: var(--radius-xs);
+.terra-logo-container--badge,
+.terra-logo-container--header {
+  background: var(--logo-badge-bg);
+  border: 1px solid var(--logo-badge-ring);
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
   padding: 4px;
 }
 
-.terra-logo-container--header {
-  border-radius: var(--radius-xs);
-  padding: 2px;
-}
-
 .terra-logo-container--splash {
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
 }
 
 .terra-logo-img {
   display: block;
   object-fit: contain;
-  filter: drop-shadow(0 1px 2px var(--logo-shadow));
   transition: transform var(--transition-normal);
   user-select: none;
   pointer-events: none;
-}
-
-/* Tactical breathing square frame for splash screen */
-.terra-logo-halo {
-  position: absolute;
-  inset: -10px;
-  border-radius: var(--radius-xs);
-  border: 1.5px solid var(--splash-glow);
-  background: transparent;
-  animation: logoHaloPulse 3s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.terra-logo-img--breathe {
-  position: relative;
-  z-index: 1;
-  animation: logoBreathe 3s ease-in-out infinite;
 }
 
 @keyframes logoHaloPulse {
@@ -3810,8 +3867,8 @@ body,
 }
 
 .btn-guest-signin {
-  background: var(--brand-primary);
-  color: var(--text-inverse);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   border: none;
   border-radius: var(--radius-full);
   min-height: 38px;
@@ -3827,7 +3884,7 @@ body,
 }
 
 .btn-guest-signin:hover {
-  background: var(--brand-hover);
+  background: var(--btn-filled-hover);
 }
 
 /* Profile Hero Layout */
@@ -4885,8 +4942,8 @@ body,
 }
 
 .demo-scenario-btn.active {
-  background: var(--brand-primary);
-  color: var(--on-vivid);
+  background: var(--btn-filled-bg);
+  color: var(--btn-filled-text);
   box-shadow: var(--shadow-xs);
 }
 
