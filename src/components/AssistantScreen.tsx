@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Send, 
   Volume2, 
@@ -12,17 +12,26 @@ import {
   Package,
   Car,
   Zap,
-  MapPin
+  MapPin,
+  AlertTriangle,
+  AlertCircle,
+  ShieldAlert,
+  FastForward
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
+import type { ChatActionPill, ChatFollowUp } from '../types';
 
 export const AssistantScreen: React.FC = () => {
   const { 
     language,
     messages, 
     isAiThinking,
+    thinkingStatusText,
+    skipStreaming,
+    activeFollowUpChips,
     sendChatMessage, 
-    askAssistantDirectly,
+    setActiveTab,
     isSpeaking, 
     speakText, 
     stopSpeaking, 
@@ -44,13 +53,138 @@ export const AssistantScreen: React.FC = () => {
     setInput('');
   };
 
-  const handleToggleSpeech = (msgText: string, verificationSummary?: string, steps?: string[]) => {
+  const handleToggleSpeech = (msgText: string) => {
     if (isSpeaking) {
       stopSpeaking();
     } else {
-      const parts = [msgText, verificationSummary, ...(steps ?? [])].filter(Boolean);
-      speakText(parts.join('. '));
+      speakText(msgText);
     }
+  };
+
+  // Filter out follow-up chips that the user has already asked to prevent repetitive chips
+  const availableChips = useMemo(() => {
+    const userAskedTexts = new Set(
+      messages
+        .filter(m => m.sender === 'user')
+        .map(m => m.text.toLowerCase().trim())
+    );
+
+    const pool: ChatFollowUp[] = (activeFollowUpChips && activeFollowUpChips.length > 0)
+      ? activeFollowUpChips
+      : (INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en);
+
+    const filtered = pool.filter(
+      c => !userAskedTexts.has(c.prompt.toLowerCase().trim()) && !userAskedTexts.has(c.label.toLowerCase().trim())
+    );
+
+    if (filtered.length > 0) return filtered;
+
+    // Fallback to fresh initial chips if all current ones were asked
+    return (INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en).filter(
+      c => !userAskedTexts.has(c.prompt.toLowerCase().trim())
+    );
+  }, [messages, activeFollowUpChips, language]);
+
+  const getChipIcon = (chipId: string) => {
+    const id = chipId.toLowerCase();
+    if (id.includes('power')) return Zap;
+    if (id.includes('wet') || id.includes('inside') || id.includes('step')) return AlertTriangle;
+    if (id.includes('drive') || id.includes('road')) return Car;
+    if (id.includes('stalled')) return AlertCircle;
+    if (id.includes('pack') || id.includes('doc') || id.includes('med')) return Package;
+    if (id.includes('shelter') || id.includes('route')) return MapPin;
+    if (id.includes('tnb') || id.includes('bomba')) return PhoneCall;
+    if (id.includes('sos')) return ShieldAlert;
+    return Sparkles;
+  };
+
+  const renderInlineFormatted = (raw: string): React.ReactNode => {
+    const normalized = raw.replace(/::+/g, ':');
+    const tokens = normalized.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    return tokens.map((token, idx) => {
+      if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+        return <strong key={idx}>{token.slice(2, -2)}</strong>;
+      }
+      if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+        return <em key={idx}>{token.slice(1, -1)}</em>;
+      }
+      return <React.Fragment key={idx}>{token}</React.Fragment>;
+    });
+  };
+
+  const renderBubbleBody = (text: string, isUser: boolean, isStreaming?: boolean) => {
+    if (isUser) {
+      return <span>{text}</span>;
+    }
+
+    const sanitizedText = text.replace(/::+/g, ':');
+    const paragraphs = sanitizedText.split(/\n\n+/);
+    return (
+      <div className="chat-humane-content">
+        {paragraphs.map((para, pIdx) => {
+          const trimmed = para.trim();
+          if (!trimmed) return null;
+
+          const lines = trimmed.split('\n');
+          const isBulletGroup = lines.every(l => l.trim().startsWith('•') || l.trim().startsWith('-'));
+
+          if (isBulletGroup) {
+            return (
+              <ul key={pIdx} className="chat-humane-bullets">
+                {lines.map((line, lIdx) => {
+                  const cleaned = line.replace(/^[•-]\s*/, '').trim();
+                  const boldMatch = cleaned.match(/^\*\*([^*]+)\*\*:?\s*(.*)$/);
+                  if (boldMatch) {
+                    const leadTitle = boldMatch[1].replace(/:+$/, '').trim();
+                    const detailBody = boldMatch[2].replace(/^:+\s*/, '').trim();
+                    return (
+                      <li key={lIdx} className="chat-humane-bullet-item">
+                        <span className="chat-bullet-lead">{leadTitle}:</span>{' '}
+                        <span className="chat-bullet-text">{renderInlineFormatted(detailBody)}</span>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={lIdx} className="chat-humane-bullet-item">
+                      <span className="chat-bullet-text">{renderInlineFormatted(cleaned)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            );
+          }
+
+          const isCheckInQuestion = (trimmed.endsWith('?') || trimmed.includes('?')) && pIdx === paragraphs.length - 1 && paragraphs.length > 1;
+
+          return (
+            <p 
+              key={pIdx} 
+              className={`chat-humane-para ${isCheckInQuestion ? 'chat-humane-checkin' : ''}`}
+            >
+              {renderInlineFormatted(trimmed)}
+            </p>
+          );
+        })}
+
+        {isStreaming && (
+          <div className="chat-streaming-row">
+            <span className="streaming-cursor" />
+            <button
+              type="button"
+              className="chat-skip-chip"
+              onClick={(e) => {
+                e.stopPropagation();
+                skipStreaming();
+              }}
+              title={bm ? 'Langkau kesan menaip' : 'Skip typing effect'}
+            >
+              <FastForward size={11} />
+              <span>{bm ? 'Langkau' : 'Skip'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -69,6 +203,9 @@ export const AssistantScreen: React.FC = () => {
             <div 
               key={m.id} 
               className={`chat-bubble ${isUser ? 'chat-bubble--user' : 'chat-bubble--assistant chat-bubble--reveal'}`}
+              onClick={() => {
+                if (m.isStreaming) skipStreaming();
+              }}
             >
               <div className="chat-bubble__meta">
                 {isUser ? <User size={12} /> : <Bot size={12} />}
@@ -78,124 +215,123 @@ export const AssistantScreen: React.FC = () => {
                   <span className="chat-source-pill">
                     <Sparkles size={10} />
                     {m.source === 'gemini'
-                      ? (bm ? 'Gemini AI' : 'Gemini AI')
-                      : (bm ? 'Protokol NADMA' : 'NADMA Protocol')}
+                      ? 'Gemini AI'
+                      : (bm ? 'Protokol Sah' : 'Verified SOP')}
                   </span>
                 )}
               </div>
 
-              <div className="chat-bubble__text" style={{ fontWeight: isUser ? 500 : 600 }}>
-                {m.text}
-                {m.isStreaming && <span className="streaming-cursor" />}
+              {/* Humane Conversational Content */}
+              <div className="chat-bubble__text">
+                {renderBubbleBody(m.text, isUser, m.isStreaming)}
               </div>
 
-              {/* Verified Civil Defence / Telemetry Summary Box (No nested border) */}
-              {!isUser && (m.verificationSummary || (m.sourcesChecked && m.sourcesChecked.length > 0)) && (
-                <div className="chat-verification-box">
-                  <div className="chat-verification-box__title">
-                    <ShieldCheck size={14} />
-                    <span>
-                      {bm
-                        ? 'Pengesahan Protokol Rasmi:'
-                        : 'Official Protocol Verification:'}
-                    </span>
-                  </div>
-                  {m.verificationSummary && (
-                    <div style={{ lineHeight: 1.45 }}>{m.verificationSummary}</div>
-                  )}
+              {/* Actionable In-Chat Quick Action Pills */}
+              {!isUser && !m.isStreaming && m.actionPills && m.actionPills.length > 0 && (
+                <div className="chat-action-pills-row" role="group" aria-label="Interactive Quick Actions">
+                  {m.actionPills.map((pill: ChatActionPill, pIdx: number) => {
+                    const cleanLabel = pill.label.replace(/^[📍🆘📞]\s*/, '').trim();
+                    if (pill.type === 'map') {
+                      return (
+                        <button
+                          key={pIdx}
+                          type="button"
+                          className="chat-action-pill chat-action-pill--map"
+                          onClick={() => setActiveTab('map')}
+                        >
+                          <MapPin size={12} className="chat-action-pill__icon" />
+                          <span>{cleanLabel}</span>
+                        </button>
+                      );
+                    }
+                    if (pill.type === 'sos') {
+                      return (
+                        <button
+                          key={pIdx}
+                          type="button"
+                          className="chat-action-pill chat-action-pill--sos"
+                          onClick={() => setActiveTab('sos')}
+                        >
+                          <ShieldAlert size={12} className="chat-action-pill__icon" />
+                          <span>{cleanLabel}</span>
+                        </button>
+                      );
+                    }
+                    if (pill.type === 'call') {
+                      return (
+                        <a
+                          key={pIdx}
+                          href={`tel:${pill.payload || '999'}`}
+                          className="chat-action-pill chat-action-pill--call"
+                        >
+                          <PhoneCall size={12} className="chat-action-pill__icon" />
+                          <span>{cleanLabel}</span>
+                        </a>
+                      );
+                    }
+                    return null;
+                  })}
                 </div>
               )}
 
-              {/* Numbered Steps */}
-              {m.steps && (
-                <div className="chat-steps-list">
-                  {m.steps.map((step, idx) => (
-                    <div key={idx} className="chat-step-item">
-                      {step}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Verified Emergency Hotlines Direct Dial Strip */}
-              {!isUser && m.hotlines && m.hotlines.length > 0 && (
-                <div className="chat-hotlines-box">
-                  <div className="chat-hotlines-title">
-                    <PhoneCall size={12} />
-                    <span>
-                      {bm
-                        ? 'Talian Kecemasan Terus (24 Jam):'
-                        : 'Emergency Direct Dial (24/7):'}
-                    </span>
-                  </div>
-                  <div className="chat-hotlines-grid">
-                    {m.hotlines.map((h, hIdx) => (
-                      <a 
-                        key={hIdx}
-                        href={`tel:${h.number}`}
-                        className="chat-hotline-pill tabular-mono"
-                        title={bm ? h.purposeBm : h.purposeEn}
-                      >
-                        <span className="chat-hotline-number">{h.name}: {h.number}</span>
-                        <span style={{ fontSize: '10px', opacity: 0.85, fontWeight: 500 }}>
-                          {bm ? h.purposeBm : h.purposeEn}
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Bubble Footer: Read Aloud Icon Button & Retry */}
+              {/* Minimal Authority Attribution & Audio Read Aloud */}
               {!isUser && !m.isStreaming && (
                 <div className="chat-bubble__footer">
-                  <button
-                    type="button"
-                    className={`chat-audio-btn ${isSpeaking ? 'speaking' : ''}`}
-                    onClick={() => handleToggleSpeech(m.text, m.verificationSummary, m.steps)}
-                  >
-                    {isSpeaking ? (
-                      <>
-                        <VolumeX size={13} />
-                        <span>{t.stopAudio}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 size={13} />
-                        <span>{t.readAloud}</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="chat-authority-tag">
+                    <ShieldCheck size={12} />
+                    <span>
+                      {m.authority || (bm ? 'Garis Panduan Sah Pertahanan Awam' : 'Verified Civil Defence Guidance')}
+                    </span>
+                  </div>
 
-                  {m.canRetry && m.retryPrompt && (
+                  <div className="chat-footer-actions">
                     <button
                       type="button"
-                      className="chat-retry-btn"
-                      onClick={() => m.retryPrompt && sendChatMessage(m.retryPrompt)}
+                      className={`chat-audio-btn ${isSpeaking ? 'speaking' : ''}`}
+                      onClick={() => handleToggleSpeech(m.text)}
+                      title={isSpeaking ? t.stopAudio : t.readAloud}
                     >
-                      <RotateCcw size={12} />
-                      <span>{bm ? 'Cuba Semula' : 'Retry'}</span>
+                      {isSpeaking ? (
+                        <>
+                          <VolumeX size={12} />
+                          <span>{t.stopAudio}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 size={12} />
+                          <span>{t.readAloud}</span>
+                        </>
+                      )}
                     </button>
-                  )}
+
+                    {m.canRetry && m.retryPrompt && (
+                      <button
+                        type="button"
+                        className="chat-retry-btn"
+                        onClick={() => m.retryPrompt && sendChatMessage(m.retryPrompt)}
+                      >
+                        <RotateCcw size={11} />
+                        <span>{bm ? 'Cuba Semula' : 'Retry'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* Typing Indicator */}
+        {/* Thinking Indicator */}
         {isAiThinking && (
-          <div className="chat-bubble chat-bubble--assistant" style={{ padding: '10px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="chat-bubble chat-bubble--assistant chat-bubble--thinking">
+            <div className="typing-status-indicator">
               <div className="typing-dots-container">
                 <span className="typing-dot" />
                 <span className="typing-dot" />
                 <span className="typing-dot" />
               </div>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                {bm
-                  ? 'Menyemak panduan keselamatan...'
-                  : 'Checking safety protocols...'}
+              <span className="typing-status-text">
+                {thinkingStatusText || (bm ? 'Menyemak amaran & protokol keselamatan...' : 'Checking safety protocols...')}
               </span>
             </div>
           </div>
@@ -204,48 +340,26 @@ export const AssistantScreen: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Single Deduplicated Horizontal Scrollable Row of Suggestion Chips Above Input Bar */}
-      <div className="triage-quick-strip" role="group" aria-label="Quick Safety Prompts">
-        <button
-          type="button"
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('pack')}
-          disabled={isAiThinking}
-        >
-          <Package size={13} />
-          <span>{bm ? 'Apa patut dikemas?' : 'What to pack?'}</span>
-        </button>
-
-        <button
-          type="button"
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('drive')}
-          disabled={isAiThinking}
-        >
-          <Car size={13} />
-          <span>{bm ? 'Boleh pandu?' : 'Can I drive?'}</span>
-        </button>
-
-        <button
-          type="button"
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('power')}
-          disabled={isAiThinking}
-        >
-          <Zap size={13} />
-          <span>{bm ? 'Tutup suis utama?' : 'Shut off breaker?'}</span>
-        </button>
-
-        <button
-          type="button"
-          className="triage-quick-btn"
-          onClick={() => askAssistantDirectly('trapped')}
-          disabled={isAiThinking}
-        >
-          <MapPin size={13} />
-          <span>{bm ? 'PPS terdekat?' : 'Nearest shelter?'}</span>
-        </button>
-      </div>
+      {/* Dynamic Context-Aware Follow-Up Chips */}
+      {availableChips.length > 0 && (
+        <div className="triage-quick-strip" role="group" aria-label="Quick Safety Prompts">
+          {availableChips.map((chip) => {
+            const IconComp = getChipIcon(chip.id);
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                className="triage-quick-btn"
+                onClick={() => sendChatMessage(chip.prompt)}
+                disabled={isAiThinking}
+              >
+                <IconComp size={13} />
+                <span>{chip.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Sleek Pill-Shaped Input Bar Pinned Cleanly Above Bottom Nav */}
       <form onSubmit={handleSubmit} className="chat-input-bar">
