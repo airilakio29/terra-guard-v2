@@ -1,16 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import type { Language, RiskLevel, ShelterInfo, ScenarioData, ChatMessage, LiveWeather } from '../types';
+import type { Language, RiskLevel, ShelterInfo, ScenarioData, ChatMessage, LiveWeather, ChatFollowUp } from '../types';
 import { SCENARIOS } from '../data/scenarios';
 import { TRANSLATIONS } from '../data/translations';
 import { fetchLiveWeather, geocodeLocationQuery, hasWeatherKey, detectIpLocation } from '../services/weather';
 import { buildLiveScenario, fetchNearbyRealShelters } from '../services/liveRiskEngine';
 import { 
   askSafetyAiStreaming, 
-  getInstantTriageReply, 
   prefetchTriageCache, 
-  buildLocalFallbackReply 
+  buildLocalFallbackReply,
+  hasGeminiKey,
+  detectQueryLanguage
 } from '../services/safetyAi';
-import { buildEnrichedTriageReply } from '../data/triageProtocols';
+import { buildHumaneSafetyReply, detectDetailedIntent, INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
 
 import { useAuth } from './AuthContext';
 import { DEFAULT_THEME_ID, getThemeById, applyTheme, THEME_REGISTRY } from '../data/themes';
@@ -49,6 +50,9 @@ interface AppContextType {
   toggleSound: () => void;
   messages: ChatMessage[];
   isAiThinking: boolean;
+  thinkingStatusText: string;
+  skipStreaming: () => void;
+  activeFollowUpChips: ChatFollowUp[];
   sendChatMessage: (text: string) => void;
   isSpeaking: boolean;
   speakText: (text: string) => void;
@@ -456,11 +460,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       sender: 'assistant',
       text:
         language === 'bm'
-          ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Pilih topik di bawah atau tanya sebarang soalan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
-          : 'Welcome to Terra Guard Safety Assistant. Select a quick topic below or ask any emergency question (floods, haze IPU, storms, or shelters).',
-      timestamp: 'Just now'
+          ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Saya teman keselamatan anda untuk situasi cuaca & bencana di Perak. Pilih topik di bawah atau tanya sebarang soalan kecemasan.'
+          : 'Welcome to Terra Guard Safety Assistant. I am your emergency companion for Perak weather & disaster situations. Select a prompt below or ask any safety question.',
+      timestamp: 'Just now',
+      authority: language === 'bm' ? 'Garis Panduan Sah Pertahanan Awam Kebangsaan' : 'Verified National Civil Defence Guidelines',
+      followUps: INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en
     }
   ]);
+
+  const [activeFollowUpChips, setActiveFollowUpChips] = useState<ChatFollowUp[]>(() =>
+    INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en
+  );
+
+  const [thinkingStatusText, setThinkingStatusText] = useState<string>('');
+  const streamingSkipRequestedRef = useRef(false);
+
+  const skipStreaming = useCallback(() => {
+    streamingSkipRequestedRef.current = true;
+  }, []);
 
   useEffect(() => {
     setMessages(prev => {
@@ -471,14 +488,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             sender: 'assistant',
             text:
               language === 'bm'
-                ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Pilih topik di bawah atau tanya sebarang soalan kecemasan (banjir, jerebu IPU, ribut, atau pusat pemindahan).'
-                : 'Welcome to Terra Guard Safety Assistant. Select a quick topic below or ask any emergency question (floods, haze IPU, storms, or shelters).',
-            timestamp: 'Just now'
+                ? 'Selamat datang ke Bantuan Keselamatan Terra Guard. Saya teman keselamatan anda untuk situasi cuaca & bencana di Perak. Pilih topik di bawah atau tanya sebarang soalan kecemasan.'
+                : 'Welcome to Terra Guard Safety Assistant. I am your emergency companion for Perak weather & disaster situations. Select a prompt below or ask any safety question.',
+            timestamp: 'Just now',
+            authority: language === 'bm' ? 'Garis Panduan Sah Pertahanan Awam Kebangsaan' : 'Verified National Civil Defence Guidelines',
+            followUps: INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en
           }
         ];
       }
       return prev;
     });
+    setActiveFollowUpChips(INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en);
   }, [language]);
 
   // Prefetch verified triage cache on scenario, shelter, or language change
@@ -523,31 +543,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       userLocation: activeCoords
     };
 
-    // 1. Instant Triage Check: respond from local bundled verified content in <10ms with 0 model calls
-    const instant = getInstantTriageReply(trimmed, ctx);
-    if (instant) {
-      const instantMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        sender: 'assistant',
-        text: instant.title,
-        verificationSummary: instant.verificationSummary,
-        sourcesChecked: instant.sourcesChecked,
-        steps: instant.steps,
-        suggestions: instant.suggestions,
-        source: instant.source,
-        hotlines: instant.hotlines,
-        timestamp: formatNow()
-      };
-      setMessages(prev => [...prev, instantMsg]);
-      playChime();
-      return;
-    }
+    // 1. Contextual Thinking Indicator
+    streamingSkipRequestedRef.current = false;
+    const locName = currentScenario.locationName || 'Ipoh';
+    const effectiveLang = detectQueryLanguage(trimmed, language);
+    const detectedIntent = detectDetailedIntent(trimmed);
+    const isCasualTurn = detectedIntent === 'greeting' || detectedIntent === 'gratitude' || detectedIntent === 'identity';
 
-    // 2. Live Model for Follow-ups & Free Text: show typing indicator immediately (<100ms)
+    setThinkingStatusText(
+      isCasualTurn
+        ? (effectiveLang === 'bm' ? `Menyemak status semasa ${locName}...` : `Checking ${locName} live status...`)
+        : (effectiveLang === 'bm'
+            ? `Menyemak amaran & protokol keselamatan ${locName}...`
+            : `Checking ${locName} advisory & safety protocols...`)
+    );
     setIsAiThinking(true);
+
     const streamId = `a-${Date.now()}`;
 
-    // Add streaming message placeholder
+    // Realistic thinking state (420ms for casual turns, 650ms for safety protocols)
+    await new Promise(r => setTimeout(r, isCasualTurn ? 420 : 650));
+    setIsAiThinking(false);
+
+    // 2. Decide whether to use real Gemini model or local humane engine
+    const isOnlineWithGemini = hasGeminiKey() && navigator.onLine;
+
+    // Add streaming placeholder bubble
     const placeholderMsg: ChatMessage = {
       id: streamId,
       sender: 'assistant',
@@ -557,6 +578,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setMessages(prev => [...prev, placeholderMsg]);
 
+    if (!isOnlineWithGemini) {
+      // Offline / Demo Mode: realistic word-by-word streaming typewriter
+      const humane = buildHumaneSafetyReply(trimmed, effectiveLang, currentScenario, selectedShelter, weather);
+      const fullText = humane.humaneText;
+      const chunks = fullText.split(/(\s+)/);
+      let accumulated = '';
+
+      for (let i = 0; i < chunks.length; i++) {
+        if (streamingSkipRequestedRef.current) {
+          accumulated = fullText;
+          break;
+        }
+        accumulated += chunks[i];
+        if (i % 2 === 0 || i === chunks.length - 1) {
+          setMessages(prev =>
+            prev.map(m => (m.id === streamId ? { ...m, text: accumulated } : m))
+          );
+          await new Promise(r => setTimeout(r, 22));
+        }
+      }
+
+      const finalMsg: ChatMessage = {
+        id: streamId,
+        sender: 'assistant',
+        text: fullText,
+        authority: humane.authority,
+        actionPills: humane.actionPills,
+        followUps: humane.followUps,
+        source: 'offline',
+        isStreaming: false,
+        timestamp: formatNow(),
+        verificationSummary: humane.authority,
+        steps: [fullText],
+        suggestions: humane.followUps.map(f => f.prompt)
+      };
+
+      setMessages(prev => prev.map(m => (m.id === streamId ? finalMsg : m)));
+      setActiveFollowUpChips(humane.followUps);
+      playChime();
+      return;
+    }
+
+    // 3. Live Gemini Model Mode: stream SSE tokens
     try {
       const reply = await askSafetyAiStreaming(
         trimmed,
@@ -564,16 +628,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         messages.map(m => ({ sender: m.sender, text: m.text })),
         {
           onChunk: (_chunk, accumulated) => {
+            if (streamingSkipRequestedRef.current) return;
             setMessages(prev =>
-              prev.map(m =>
-                m.id === streamId
-                  ? { ...m, text: accumulated }
-                  : m
-              )
+              prev.map(m => (m.id === streamId ? { ...m, text: accumulated } : m))
             );
           },
           onFirstSentence: (firstSentence) => {
-            // Early Read Aloud: trigger speech as soon as the first sentence arrives!
             if (isSpeaking) {
               speakText(firstSentence);
             }
@@ -581,43 +641,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       );
 
-      const assistantMsg: ChatMessage = {
+      const finalMsg: ChatMessage = {
         id: streamId,
         sender: 'assistant',
-        text: reply.title,
-        verificationSummary: reply.verificationSummary,
-        sourcesChecked: reply.sourcesChecked,
-        steps: reply.steps,
-        suggestions: reply.suggestions,
+        text: reply.humaneText || reply.title,
+        authority: reply.authority,
+        actionPills: reply.actionPills,
+        followUps: reply.followUps,
         source: reply.source,
-        hotlines: reply.hotlines,
         canRetry: reply.canRetry,
         retryPrompt: reply.retryPrompt,
         isStreaming: false,
-        timestamp: formatNow()
+        timestamp: formatNow(),
+        verificationSummary: reply.authority,
+        steps: [reply.humaneText || reply.title],
+        suggestions: reply.followUps?.map(f => f.prompt) || []
       };
 
-      setMessages(prev => prev.map(m => m.id === streamId ? assistantMsg : m));
+      setMessages(prev => prev.map(m => (m.id === streamId ? finalMsg : m)));
+      if (reply.followUps && reply.followUps.length > 0) {
+        setActiveFollowUpChips(reply.followUps);
+      }
       playChime();
     } catch {
-      // Emergency graceful fallback to local civil defence guidance
       const fallback = buildLocalFallbackReply(trimmed, ctx, false);
       const fallbackMsg: ChatMessage = {
         id: streamId,
         sender: 'assistant',
-        text: fallback.title,
-        verificationSummary: fallback.verificationSummary,
-        sourcesChecked: fallback.sourcesChecked,
-        steps: fallback.steps,
-        suggestions: fallback.suggestions,
+        text: fallback.humaneText,
+        authority: fallback.authority,
+        actionPills: fallback.actionPills,
+        followUps: fallback.followUps,
         source: 'offline',
         hotlines: fallback.hotlines,
         canRetry: true,
         retryPrompt: trimmed,
         isStreaming: false,
-        timestamp: formatNow()
+        timestamp: formatNow(),
+        verificationSummary: fallback.authority,
+        steps: [fallback.humaneText],
+        suggestions: fallback.followUps?.map(f => f.prompt) || []
       };
-      setMessages(prev => prev.map(m => m.id === streamId ? fallbackMsg : m));
+      setMessages(prev => prev.map(m => (m.id === streamId ? fallbackMsg : m)));
+      if (fallback.followUps && fallback.followUps.length > 0) {
+        setActiveFollowUpChips(fallback.followUps);
+      }
     } finally {
       setIsAiThinking(false);
     }
@@ -642,30 +710,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? 'Apa tindakan jika air masuk rumah?'
               : 'What if water enters my house?';
 
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      sender: 'user',
-      text: userPrompt,
-      timestamp: formatNow()
-    };
-
-    // Build enriched verified protocol instantly (<10ms)
-    const instant = buildEnrichedTriageReply(promptKey, language, currentScenario, selectedShelter);
-    const assistantMsg: ChatMessage = {
-      id: `a-${Date.now() + 1}`,
-      sender: 'assistant',
-      text: instant.title,
-      verificationSummary: instant.verificationSummary,
-      sourcesChecked: instant.sourcesChecked,
-      steps: instant.steps,
-      suggestions: instant.suggestions,
-      source: instant.source,
-      hotlines: instant.hotlines,
-      timestamp: formatNow()
-    };
-
-    setMessages(prev => [...prev, userMsg, assistantMsg]);
-    playChime();
+    sendChatMessage(userPrompt);
   };
 
   // Text to Speech with Early Sentence Playback Queue
@@ -918,6 +963,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleSound,
         messages,
         isAiThinking,
+        thinkingStatusText,
+        skipStreaming,
+        activeFollowUpChips,
         sendChatMessage,
         isSpeaking,
         speakText,
