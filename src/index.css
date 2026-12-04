@@ -1598,6 +1598,12 @@ html, body {
   transform: translate(-50%, -100%) scale(1.04);
 }
 
+.terra-shelter-pin--compact {
+  padding: 3px;
+  gap: 0;
+  border-width: 2px;
+}
+
 .terra-shelter-pin--selected {
   background: var(--btn-filled-bg);
   color: var(--btn-filled-text);

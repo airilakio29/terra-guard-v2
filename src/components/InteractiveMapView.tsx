@@ -23,11 +23,11 @@ interface Props {
   onMapTap?: () => void;
 }
 
-type MapLayerKind = 'map' | 'terrain' | 'satellite' | 'streets';
+type MapLayerKind = 'map' | 'terrain' | 'satellite' | 'dark';
 
 const LABELS: Record<'en' | 'bm', Record<MapLayerKind, string>> = {
-  en: { map: 'Map', terrain: 'Terrain', satellite: 'Satellite', streets: 'Streets' },
-  bm: { map: 'Peta', terrain: 'Rupa Bumi', satellite: 'Satelit', streets: 'Jalan' }
+  en: { map: 'Map', terrain: 'Terrain', satellite: 'Satellite', dark: 'Dark' },
+  bm: { map: 'Peta', terrain: 'Rupa Bumi', satellite: 'Satelit', dark: 'Gelap' }
 };
 
 function escapeHtml(text: string): string {
@@ -200,39 +200,49 @@ export const InteractiveMapView: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. Swap tile layers when layer pill or theme changes
+  // 2. Swap tile layers when layer pill or theme changes (100% keyless Esri ArcGIS tiles)
   useEffect(() => {
     const group = baseLayerGroupRef.current;
     if (!group) return;
     group.clearLayers();
 
-    if (layerKind === 'map') {
-      const tileUrl = isDarkTheme
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-      L.tileLayer(tileUrl, {
-        subdomains: 'abcd',
-        maxZoom: 20,
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
+    if (layerKind === 'dark' || (layerKind === 'map' && isDarkTheme)) {
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        attribution: '&copy; Esri'
+      }).addTo(group);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        maxNativeZoom: 16
+      }).addTo(group);
+    } else if (layerKind === 'map') {
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        attribution: '&copy; Esri'
       }).addTo(group);
     } else if (layerKind === 'terrain') {
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
+        maxNativeZoom: 18,
         attribution: '&copy; Esri'
       }).addTo(group);
     } else if (layerKind === 'satellite') {
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
+        maxNativeZoom: 18,
         attribution: '&copy; Esri'
+      }).addTo(group);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        opacity: 0.78
       }).addTo(group);
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
+        maxNativeZoom: 18,
         opacity: 0.9
-      }).addTo(group);
-    } else {
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
       }).addTo(group);
     }
   }, [layerKind, isDarkTheme]);
@@ -311,30 +321,42 @@ export const InteractiveMapView: React.FC<Props> = ({
       });
     }
 
-    // Shelter pins
+    // Shelter pins (compact circular pin when unselected to prevent label clutter; pill when selected)
     if (filter === 'all' || filter === 'shelters') {
       scenario.shelters.forEach(s => {
         const isSelected = selectedShelter?.id === s.id;
         const pos = toLatLng(scenario, s.coords.x, s.coords.y, s.lat, s.lon);
         const rawName = language === 'bm' ? s.nameBm : s.name;
-        const shortName = rawName.length > 20 ? `${rawName.slice(0, 18)}…` : rawName;
+        const shortName = rawName.length > 18 ? `${rawName.slice(0, 16)}…` : rawName;
 
         const icon = L.divIcon({
           className: 'terra-leaflet-icon-host',
-          html: `
-            <div class="terra-shelter-pin ${isSelected ? 'terra-shelter-pin--selected' : ''}">
-              <span class="terra-shelter-pin__badge">H</span>
-              <span class="terra-shelter-pin__label">${escapeHtml(shortName)} (${s.capacityCurrent}/${s.capacityTotal})</span>
-            </div>
-          `,
+          html: isSelected
+            ? `
+              <div class="terra-shelter-pin terra-shelter-pin--selected">
+                <span class="terra-shelter-pin__badge">H</span>
+                <span class="terra-shelter-pin__label">${escapeHtml(shortName)}</span>
+              </div>
+            `
+            : `
+              <div class="terra-shelter-pin terra-shelter-pin--compact" title="${escapeHtml(rawName)}">
+                <span class="terra-shelter-pin__badge">H</span>
+              </div>
+            `,
           iconSize: [0, 0],
-          iconAnchor: [0, 16]
+          iconAnchor: [0, 14]
         });
 
         const marker = L.marker([pos.lat, pos.lng], {
           icon,
           zIndexOffset: isSelected ? 600 : 200
         });
+        if (!isSelected) {
+          marker.bindTooltip(`${escapeHtml(rawName)} (${s.capacityCurrent}/${s.capacityTotal})`, {
+            direction: 'top',
+            offset: [0, -18]
+          });
+        }
         marker.on('click', (ev) => {
           L.DomEvent.stopPropagation(ev);
           onSelectShelter(s);
@@ -441,7 +463,7 @@ export const InteractiveMapView: React.FC<Props> = ({
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       />
       <div className="map-layer-pills-bar" style={{ zIndex: 450 }}>
-        {(['map', 'terrain', 'satellite', 'streets'] as MapLayerKind[]).map(k => (
+        {(['map', 'terrain', 'satellite', 'dark'] as MapLayerKind[]).map(k => (
           <button
             key={k}
             type="button"
