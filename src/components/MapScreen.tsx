@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { ShelterInfo } from '../types';
 import { GoogleMapView, type RouteInfo } from './GoogleMapView';
+import { InteractiveMapView } from './InteractiveMapView';
 import { hasGoogleKey, resolveGoogleMapsKey } from '../services/googleMaps';
 import { getShelterMetrics } from '../data/geo';
 
@@ -31,6 +32,8 @@ export const MapScreen: React.FC = () => {
     selectedShelter,
     setSelectedShelter,
     userLocation,
+    gpsAccuracyMeters,
+    locationError,
     isGpsLocked,
     locateMe,
     locating,
@@ -42,9 +45,9 @@ export const MapScreen: React.FC = () => {
   const [mapSearchQuery, setMapSearchQuery] = useState('');
 
   const [filter, setFilter] = useState<'all' | 'hazards' | 'shelters'>('all');
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [isSheetMinimized, setIsSheetMinimized] = useState<boolean>(false);
-  const [svgMapLayer, setSvgMapLayer] = useState<'map' | 'terrain' | 'satellite' | 'traffic'>('map');
+  const [zoomInSignal, setZoomInSignal] = useState<number>(0);
+  const [zoomOutSignal, setZoomOutSignal] = useState<number>(0);
+  const [isSheetMinimized, setIsSheetMinimized] = useState<boolean>(true);
 
   const [keyReady, setKeyReady] = useState<boolean>(() => hasGoogleKey());
   const [googleError, setGoogleError] = useState<string | null>(null);
@@ -76,15 +79,14 @@ export const MapScreen: React.FC = () => {
   };
 
   const handleZoomIn = () => {
-    setZoomLevel(prev => Math.min(prev + 0.35, 2.4));
+    setZoomInSignal(n => n + 1);
   };
 
   const handleZoomOut = () => {
-    setZoomLevel(prev => Math.max(prev - 0.35, 0.9));
+    setZoomOutSignal(n => n + 1);
   };
 
   const handleRecenter = () => {
-    setZoomLevel(1);
     setRecenterSignal(n => n + 1);
   };
 
@@ -231,28 +233,7 @@ export const MapScreen: React.FC = () => {
 
       {/* 2. Hero Interactive Map Viewport */}
       <div className="map-viewport-frame">
-        {/* Compact Floating White Layer Pills (shadow-md) for SVG mode */}
-        {!useGoogle && (
-          <div className="map-layer-pills-bar">
-            {([
-              { id: 'map', en: 'Map', bm: 'Peta' },
-              { id: 'terrain', en: 'Terrain', bm: 'Rupa Bumi' },
-              { id: 'satellite', en: 'Satellite', bm: 'Satelit' },
-              { id: 'traffic', en: 'Traffic', bm: 'Trafik' }
-            ] as const).map(layer => (
-              <button
-                key={layer.id}
-                type="button"
-                className={`map-floating-layer-pill ${svgMapLayer === layer.id ? 'active' : ''}`}
-                onClick={() => setSvgMapLayer(layer.id)}
-              >
-                {bm ? layer.bm : layer.en}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {useGoogle && (
+        {useGoogle ? (
           <GoogleMapView
             scenario={currentScenario}
             userGrid={userCoord}
@@ -262,7 +243,8 @@ export const MapScreen: React.FC = () => {
             filter={filter}
             language={language}
             recenterSignal={recenterSignal}
-            zoomOffset={Math.round((zoomLevel - 1) * 3)}
+            zoomInSignal={zoomInSignal}
+            zoomOutSignal={zoomOutSignal}
             youAreHere={t.youAreHere}
             onSelectShelter={handleShelterClick}
             onRoute={setRoute}
@@ -272,181 +254,30 @@ export const MapScreen: React.FC = () => {
               }
             }}
             onFail={setGoogleError}
+            onMapTap={() => setIsSheetMinimized(true)}
+          />
+        ) : (
+          <InteractiveMapView
+            scenario={currentScenario}
+            userGrid={userCoord}
+            userLocation={userLocation}
+            gpsAccuracyMeters={gpsAccuracyMeters}
+            isGpsLocked={isGpsLocked}
+            selectedShelter={selectedShelter}
+            filter={filter}
+            language={language}
+            recenterSignal={recenterSignal}
+            zoomInSignal={zoomInSignal}
+            zoomOutSignal={zoomOutSignal}
+            youAreHere={t.youAreHere}
+            onSelectShelter={handleShelterClick}
+            onRoute={setRoute}
+            onMapTap={() => setIsSheetMinimized(true)}
           />
         )}
 
-        {/* High Resolution SVG Vector Canvas Fallback */}
-        {!useGoogle && (
-          <svg
-            className="map-svg-canvas"
-            viewBox="0 0 100 85"
-            preserveAspectRatio="xMidYMid slice"
-            style={{ transform: `scale(${zoomLevel})` }}
-          >
-            <defs>
-              <linearGradient id="riverGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="var(--map-water)" stopOpacity="0.85" />
-                <stop offset="100%" stopColor="var(--map-water-dark)" stopOpacity="0.95" />
-              </linearGradient>
-            </defs>
-
-            <rect
-              width="100"
-              height="85"
-              fill={svgMapLayer === 'satellite' ? 'var(--avatar-slate-800)' : 'var(--map-land)'}
-            />
-
-            <line x1="0" y1="15" x2="100" y2="15" stroke="var(--map-road-secondary)" strokeWidth="1.2" />
-            <line x1="0" y1="36" x2="100" y2="36" stroke="var(--map-road-secondary)" strokeWidth="1.2" />
-            <line x1="0" y1="70" x2="100" y2="70" stroke="var(--map-road-secondary)" strokeWidth="1.2" />
-            <line x1="18" y1="0" x2="18" y2="85" stroke="var(--map-road-secondary)" strokeWidth="1.2" />
-            <line x1="75" y1="0" x2="75" y2="85" stroke="var(--map-road-secondary)" strokeWidth="1.2" />
-
-            <line x1="0" y1="50" x2="100" y2="50" stroke={svgMapLayer === 'traffic' ? 'var(--safe-accent)' : 'var(--map-road-major)'} strokeWidth="2.8" />
-            <line x1="0" y1="50" x2="100" y2="50" stroke="var(--map-road-stripe)" strokeWidth="1" strokeDasharray="2 2" />
-
-            <path d="M 0,28 Q 50,32 100,24" fill="none" stroke={svgMapLayer === 'traffic' ? 'var(--advisory-accent)' : 'var(--map-road-artery)'} strokeWidth="3" />
-            <path d="M 0,28 Q 50,32 100,24" fill="none" stroke="var(--map-road-artery-stripe)" strokeWidth="1" />
-
-            <line x1="48" y1="0" x2="48" y2="85" stroke="var(--map-road-major)" strokeWidth="2.5" />
-            <line x1="48" y1="0" x2="48" y2="85" stroke="var(--map-road-stripe)" strokeWidth="1" strokeDasharray="2 2" />
-
-            <path
-              d="M -5,8 Q 30,18 55,10 T 105,18"
-              fill="none"
-              stroke="url(#riverGradient)"
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-
-            {selectedShelter && metrics && (
-              <g>
-                <path
-                  d={`M ${userCoord.x} ${userCoord.y} Q 62 42, ${selectedShelter.coords.x} ${selectedShelter.coords.y}`}
-                  fill="none"
-                  stroke="var(--safe-accent)"
-                  strokeWidth="2.2"
-                  strokeDasharray="3 2"
-                  strokeLinecap="round"
-                />
-                <rect
-                  x="35"
-                  y="39"
-                  width="25"
-                  height="4.6"
-                  rx="2.3"
-                  fill="var(--safe-accent)"
-                />
-                <text
-                  x="47.5"
-                  y="42.1"
-                  textAnchor="middle"
-                  fill="var(--on-vivid)"
-                  fontSize="2.1"
-                  fontWeight="800"
-                >
-                  {metrics.distanceKm} km • {metrics.walkMinutes} {t.walkMin}
-                </text>
-              </g>
-            )}
-
-            {(filter === 'all' || filter === 'shelters') && currentScenario.shelters.map(s => {
-              const isSelected = selectedShelter?.id === s.id;
-              return (
-                <g
-                  key={s.id}
-                  onClick={() => handleShelterClick(s)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <circle
-                    cx={s.coords.x}
-                    cy={s.coords.y}
-                    r="4.2"
-                    fill={isSelected ? 'var(--brand-primary)' : 'var(--map-shelter-pin)'}
-                    stroke="var(--bg-surface)"
-                    strokeWidth="1.2"
-                  />
-                  <text
-                    x={s.coords.x}
-                    y={s.coords.y + 1.2}
-                    textAnchor="middle"
-                    fill="var(--on-vivid)"
-                    fontSize="3.4"
-                    fontWeight="bold"
-                  >
-                    H
-                  </text>
-
-                  <rect
-                    x={s.coords.x - 18}
-                    y={s.coords.y + 6}
-                    width="36"
-                    height="5"
-                    rx="2.5"
-                    fill={isSelected ? 'var(--brand-primary)' : 'var(--bg-surface)'}
-                    stroke={isSelected ? 'var(--brand-primary)' : 'var(--border-strong)'}
-                    strokeWidth="0.6"
-                  />
-                  <text
-                    x={s.coords.x}
-                    y={s.coords.y + 9.3}
-                    textAnchor="middle"
-                    fill={isSelected ? 'var(--on-vivid)' : 'var(--text-primary)'}
-                    fontSize="2.0"
-                    fontWeight="700"
-                  >
-                    {s.name.length > 15 ? `${s.name.substring(0, 14)}…` : s.name} ({s.capacityCurrent}/{s.capacityTotal})
-                  </text>
-                </g>
-              );
-            })}
-
-            <g>
-              <circle
-                cx={userCoord.x}
-                cy={userCoord.y}
-                r="3.8"
-                fill="var(--map-user-pin)"
-                stroke="var(--bg-surface)"
-                strokeWidth="1.4"
-              />
-              <circle
-                cx={userCoord.x}
-                cy={userCoord.y}
-                r="1.6"
-                fill="var(--on-vivid)"
-              />
-
-              <rect
-                x={userCoord.x - 12}
-                y={userCoord.y - 8.5}
-                width="24"
-                height="4.2"
-                rx="2.1"
-                fill="var(--text-primary)"
-              />
-              <text
-                x={userCoord.x}
-                y={userCoord.y - 5.6}
-                textAnchor="middle"
-                fill="var(--text-inverse)"
-                fontSize="2.1"
-                fontWeight="800"
-              >
-                {t.youAreHere}
-              </text>
-            </g>
-          </svg>
-        )}
-
         {/* Live Telemetry Badge */}
-        <div
-          className="map-telemetry-floating-pill tabular-mono"
-          style={{
-            top: 12,
-            right: 12
-          }}
-        >
+        <div className="map-telemetry-floating-pill tabular-mono">
           <Radio size={11} color="var(--brand-primary)" />
           <span>{currentScenario.locationName}</span>
           {weather && (
@@ -456,16 +287,17 @@ export const MapScreen: React.FC = () => {
           )}
         </div>
 
-        {/* 3. Floating Shelter Bottom Sheet with Drag Handle, Clean Elevation Badge, Visual Progress Bar & Crisp Amenity Chips */}
+        {/* Non-blocking GPS / Location Feedback Pill */}
+        {locationError && (
+          <div className="map-location-notice" role="status">
+            <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+            <span>{locationError}</span>
+          </div>
+        )}
+
+        {/* 3. Floating Shelter Bottom Sheet (non-blocking so user can always pan & zoom the map) */}
         {selectedShelter && metrics && (
           <>
-            {!isSheetMinimized && (
-              <div
-                className="map-sheet-backdrop"
-                onClick={() => setIsSheetMinimized(true)}
-                aria-hidden="true"
-              />
-            )}
             <div className={`floating-shelter-sheet ${isSheetMinimized ? 'floating-shelter-sheet--minimized' : ''}`}>
               {/* Drag Handle Bar */}
               <div
@@ -494,7 +326,8 @@ export const MapScreen: React.FC = () => {
                   </span>
                   {/* Unified shared distance & walking ETA */}
                   <span className="tabular-mono" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--brand-primary)' }}>
-                    {metrics.distanceKm} km • {metrics.walkMinutes} {t.walkMin}
+                    {route ? (route.meters / 1000).toFixed(2) : metrics.distanceKm} km •{' '}
+                    {route ? Math.max(1, Math.round(route.seconds / 60)) : metrics.walkMinutes} {t.walkMin}
                   </span>
                 </div>
 
@@ -527,7 +360,7 @@ export const MapScreen: React.FC = () => {
                       </span>
                     </div>
 
-                    {useGoogle && route && (
+                    {route && (
                       <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--advisory-text)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                         <AlertTriangle size={12} style={{ flexShrink: 0 }} />
                         <span>

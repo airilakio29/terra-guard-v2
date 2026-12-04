@@ -41,71 +41,76 @@ export async function fetchNearbyRealShelters(
   lon: number,
   placeName: string
 ): Promise<ShelterInfo[]> {
-  try {
-    const query = `[out:json][timeout:6];(node["amenity"~"community_centre|townhall|school|social_facility"](around:3800,${lat},${lon});way["amenity"~"community_centre|townhall|school|social_facility"](around:3800,${lat},${lon}););out center 25;`;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
+  const query = `[out:json][timeout:6];(node["amenity"~"community_centre|townhall|school|social_facility"](around:3800,${lat},${lon});way["amenity"~"community_centre|townhall|school|social_facility"](around:3800,${lat},${lon}););out center 25;`;
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
 
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: `data=${encodeURIComponent(query)}`,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      signal: controller.signal
-    });
-    window.clearTimeout(timer);
+  for (const endpoint of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
 
-    if (res.ok) {
-      const data = await res.json();
-      const elements: OverpassElement[] = data?.elements ?? [];
+      const res = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, {
+        method: 'GET',
+        signal: controller.signal
+      });
+      window.clearTimeout(timer);
 
-      const candidates = elements
-        .map(el => {
-          const elLat = el.lat ?? el.center?.lat;
-          const elLon = el.lon ?? el.center?.lon;
-          const name = el.tags?.['name:ms'] || el.tags?.name || el.tags?.['name:en'];
-          if (!elLat || !elLon || !name) return null;
-          const dist = haversineKm(lat, lon, elLat, elLon);
-          if (dist < 0.08 || dist > 5.0) return null;
-          const street = el.tags?.['addr:street'] || el.tags?.['addr:full'] || '';
-          const suburb = el.tags?.['addr:suburb'] || el.tags?.['addr:city'] || placeName;
-          const phone = el.tags?.phone || el.tags?.['contact:phone'] || '+603-8064 2222';
-          const isHall = /dewan|kompleks|balai|pusat|hall|community/i.test(name);
-          return {
-            id: `osm-${el.id}`,
-            name,
-            nameBm: name,
-            area: suburb,
-            distanceKm: Math.round(dist * 100) / 100,
-            walkMinutes: Math.max(3, Math.round(dist * 12.5)),
-            driveMinutes: Math.max(2, Math.round(dist * 2.5)),
-            status: 'open' as const,
-            capacityCurrent: 0,
-            capacityTotal: isHall ? 450 : 350,
-            address: street ? `${street}, ${suburb}` : `${name}, ${suburb}`,
-            phone,
-            amenities: ['food', 'water', 'medical', 'power', 'bedding'] as ShelterInfo['amenities'],
-            coords: latLonToGrid(lat, lon, elLat, elLon),
-            lat: elLat,
-            lon: elLon,
-            priority: isHall ? 0 : 1
-          };
-        })
-        .filter((c): c is NonNullable<typeof c> => c !== null)
-        // Deduplicate by name
-        .filter((c, idx, arr) => arr.findIndex(x => x.name.toLowerCase() === c.name.toLowerCase()) === idx)
-        .sort((a, b) => a.priority - b.priority || a.distanceKm - b.distanceKm)
-        .slice(0, 3);
+      if (res.ok) {
+        const data = await res.json();
+        const elements: OverpassElement[] = data?.elements ?? [];
 
-      if (candidates.length >= 2) {
-        return candidates.map(({ priority: _p, ...rest }) => rest);
+        const candidates = elements
+          .map(el => {
+            const elLat = el.lat ?? el.center?.lat;
+            const elLon = el.lon ?? el.center?.lon;
+            const name = el.tags?.['name:ms'] || el.tags?.name || el.tags?.['name:en'];
+            if (!elLat || !elLon || !name) return null;
+            const dist = haversineKm(lat, lon, elLat, elLon);
+            if (dist < 0.08 || dist > 5.0) return null;
+            const street = el.tags?.['addr:street'] || el.tags?.['addr:full'] || '';
+            const suburb = el.tags?.['addr:suburb'] || el.tags?.['addr:city'] || placeName;
+            const phone = el.tags?.phone || el.tags?.['contact:phone'] || '+603-8064 2222';
+            const isHall = /dewan|kompleks|balai|pusat|hall|community/i.test(name);
+            return {
+              id: `osm-${el.id}`,
+              name,
+              nameBm: name,
+              area: suburb,
+              distanceKm: Math.round(dist * 100) / 100,
+              walkMinutes: Math.max(3, Math.round(dist * 12.5)),
+              driveMinutes: Math.max(2, Math.round(dist * 2.5)),
+              status: 'open' as const,
+              capacityCurrent: 0,
+              capacityTotal: isHall ? 450 : 350,
+              address: street ? `${street}, ${suburb}` : `${name}, ${suburb}`,
+              phone,
+              amenities: ['food', 'water', 'medical', 'power', 'bedding'] as ShelterInfo['amenities'],
+              coords: latLonToGrid(lat, lon, elLat, elLon),
+              lat: elLat,
+              lon: elLon,
+              priority: isHall ? 0 : 1
+            };
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null)
+          // Deduplicate by name
+          .filter((c, idx, arr) => arr.findIndex(x => x.name.toLowerCase() === c.name.toLowerCase()) === idx)
+          .sort((a, b) => a.priority - b.priority || a.distanceKm - b.distanceKm)
+          .slice(0, 3);
+
+        if (candidates.length >= 2) {
+          return candidates.map(({ priority: _p, ...rest }) => rest);
+        }
       }
+    } catch {
+      // Try next Overpass mirror or fallback below
     }
-  } catch {
-    // Fallback below if Overpass is unreachable or slow
   }
 
   // Fallback: generate 3 realistic nearby PPS centres anchored around the user's real (lat, lon)
-  const areaLabel = placeName || 'Ipoh';
+  const areaLabel = placeName || 'Local Area';
   const offsets = [
     {
       suffix: '1',

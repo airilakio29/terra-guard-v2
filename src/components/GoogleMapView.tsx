@@ -17,12 +17,14 @@ interface Props {
   filter: 'all' | 'hazards' | 'shelters';
   language: 'en' | 'bm';
   recenterSignal: number;
-  zoomOffset?: number;
+  zoomInSignal: number;
+  zoomOutSignal: number;
   youAreHere: string;
   onSelectShelter: (s: ShelterInfo) => void;
   onRoute: (r: RouteInfo | null) => void;
   onElevation: (shelterM: number | null, userM: number | null) => void;
   onFail: (reason: string) => void;
+  onMapTap?: () => void;
 }
 
 type MapKind = 'roadmap' | 'terrain' | 'hybrid';
@@ -53,16 +55,20 @@ export const GoogleMapView: React.FC<Props> = ({
   filter,
   language,
   recenterSignal,
-  zoomOffset = 0,
+  zoomInSignal,
+  zoomOutSignal,
   youAreHere,
   onSelectShelter,
   onRoute,
   onElevation,
-  onFail
+  onFail,
+  onMapTap
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const trafficRef = useRef<google.maps.TrafficLayer | null>(null);
+  const onMapTapRef = useRef(onMapTap);
+  onMapTapRef.current = onMapTap;
   const [ready, setReady] = useState(false);
   const [mapKind, setMapKind] = useState<MapKind>('roadmap');
   const [traffic, setTraffic] = useState(false);
@@ -76,6 +82,15 @@ export const GoogleMapView: React.FC<Props> = ({
   // 1. Initialize Google Map instance once
   useEffect(() => {
     let cancelled = false;
+    const w = window as unknown as { gm_authFailure?: () => void };
+    const prevAuthFailure = w.gm_authFailure;
+    w.gm_authFailure = () => {
+      prevAuthFailure?.();
+      if (!cancelled) {
+        onFail('auth-failure');
+      }
+    };
+
     (async () => {
       try {
         await loadGoogleMaps();
@@ -92,24 +107,29 @@ export const GoogleMapView: React.FC<Props> = ({
         }
         if (cancelled || !hostRef.current) return;
 
-        mapRef.current = new Map(hostRef.current, {
+        const map = new Map(hostRef.current, {
           center: userPos,
           zoom: 15,
           mapId: 'DEMO_MAP_ID',
           disableDefaultUI: true,
-          zoomControl: true,
+          zoomControl: false,
           gestureHandling: 'greedy',
           clickableIcons: false
         });
+        map.addListener('click', () => {
+          onMapTapRef.current?.();
+        });
+        mapRef.current = map;
         setReady(true);
       } catch (e) {
         const reason = e instanceof Error ? e.message : 'unknown';
-        console.warn('[GoogleMapView] Falling back to vector map:', reason);
+        console.warn('[GoogleMapView] Falling back to OpenStreetMap interactive map:', reason);
         onFail(reason);
       }
     })();
     return () => {
       cancelled = true;
+      w.gm_authFailure = prevAuthFailure;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -125,20 +145,33 @@ export const GoogleMapView: React.FC<Props> = ({
     trafficRef.current.setMap(traffic ? map : null);
   }, [ready, mapKind, traffic]);
 
-  // 3. Recenter when live coordinates / GPS lock change or user taps Recenter
+  // 3. Pan when live coordinates / GPS lock change
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     mapRef.current.panTo(userPos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, scenario.id, scenario.lat, scenario.lon, userPos.lat, userPos.lng]);
+
+  // 3a. Explicit recenter tap
+  useEffect(() => {
+    if (!ready || !mapRef.current || recenterSignal === 0) return;
+    mapRef.current.panTo(userPos);
     mapRef.current.setZoom(15);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, scenario.id, scenario.lat, scenario.lon, userPos.lat, userPos.lng, recenterSignal]);
+  }, [ready, recenterSignal]);
 
-  // 3b. Respond to toolbar + / - zoom controls
+  // 3b. Respond to toolbar + / - zoom controls relative to current zoom
   useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    const targetZoom = Math.min(20, Math.max(10, Math.round(15 + zoomOffset)));
-    mapRef.current.setZoom(targetZoom);
-  }, [ready, zoomOffset]);
+    if (!ready || !mapRef.current || zoomInSignal === 0) return;
+    const current = mapRef.current.getZoom() ?? 15;
+    mapRef.current.setZoom(Math.min(20, current + 1));
+  }, [ready, zoomInSignal]);
+
+  useEffect(() => {
+    if (!ready || !mapRef.current || zoomOutSignal === 0) return;
+    const current = mapRef.current.getZoom() ?? 15;
+    mapRef.current.setZoom(Math.max(5, current - 1));
+  }, [ready, zoomOutSignal]);
 
   // 4. Render shelter markers & user GPS marker (AdvancedMarkerElement with classic Marker fallback)
   useEffect(() => {

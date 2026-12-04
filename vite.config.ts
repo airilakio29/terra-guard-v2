@@ -141,14 +141,14 @@ export default defineConfig(({ mode }) => {
               },
             },
           },
-          // 3. Map tiles (CartoDB, OpenStreetMap, CARTO, etc.): CacheFirst capped at ~200 entries & 7 days
+          // 3. Map tiles (CartoDB, OpenStreetMap, Esri ArcGIS): CacheFirst capped at ~250 entries & 7 days
           {
-            urlPattern: /https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*|https:\/\/[a-c]\.tile\.openstreetmap\.org\/.*|https:\/\/tile\.openstreetmap\.org\/.*/i,
+            urlPattern: /https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*|https:\/\/[a-c]\.tile\.openstreetmap\.org\/.*|https:\/\/tile\.openstreetmap\.org\/.*|https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/.*\/tile\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'map-tiles-cache',
               expiration: {
-                maxEntries: 200,
+                maxEntries: 250,
                 maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
               },
               cacheableResponse: {
