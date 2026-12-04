@@ -6151,12 +6151,18 @@ html, body {
   border-radius: var(--radius-xs);
   padding: 9px 14px;
   box-shadow: var(--shadow-lg);
-  z-index: 70;
+  z-index: 1200;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   animation: pwaSlideDown 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (min-width: 768px) {
+  .pwa-update-bar {
+    top: 46px;
+  }
 }
 
 @keyframes pwaSlideDown {

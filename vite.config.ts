@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: [
         'favicon.ico',
@@ -107,6 +107,9 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/__/, /^\/api/],
@@ -141,12 +144,12 @@ export default defineConfig(({ mode }) => {
               },
             },
           },
-          // 3. Map tiles (CartoDB, OpenStreetMap, Esri ArcGIS): CacheFirst capped at ~250 entries & 7 days
+          // 3. Map tiles (Esri ArcGIS public basemaps): CacheFirst capped at ~250 entries & 7 days
           {
-            urlPattern: /https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*|https:\/\/[a-c]\.tile\.openstreetmap\.org\/.*|https:\/\/tile\.openstreetmap\.org\/.*|https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/.*\/tile\/.*/i,
+            urlPattern: /https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/.*\/tile\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'map-tiles-cache',
+              cacheName: 'map-tiles-esri-v2',
               expiration: {
                 maxEntries: 250,
                 maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days

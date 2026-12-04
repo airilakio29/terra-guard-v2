@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -57,20 +57,41 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Workbox Service Worker Auto-Registration with Prompt
+  const isSosActiveRef = useRef(isSosActive);
+  isSosActiveRef.current = isSosActive;
+  const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
+
+  // Workbox Service Worker Auto-Registration
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW({
     onRegistered(r) {
       if (r) {
+        swRegRef.current = r;
         console.info('[PWA] Service Worker registered with scope:', r.scope);
+        r.update().catch(() => {});
       }
     },
     onRegisterError(error) {
       console.warn('[PWA] Service Worker registration failed:', error);
     },
   });
+
+  // Reload cleanly when a newly activated service worker takes control (unless SOS is active)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    let refreshing = false;
+    const onControllerChange = () => {
+      if (refreshing || isSosActiveRef.current) return;
+      refreshing = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
+  }, []);
 
   // Detect iOS device
   const isIos = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -152,7 +173,23 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [deferredPrompt, isIos, isStandalone, dismissInstallPrompt]);
 
   const updateApp = useCallback(() => {
-    updateServiceWorker(true);
+    const fallbackReload = window.setTimeout(() => {
+      window.location.reload();
+    }, 600);
+
+    try {
+      const waiting = swRegRef.current?.waiting;
+      if (waiting) {
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      Promise.resolve(updateServiceWorker(true)).catch(() => {
+        window.clearTimeout(fallbackReload);
+        window.location.reload();
+      });
+    } catch {
+      window.clearTimeout(fallbackReload);
+      window.location.reload();
+    }
   }, [updateServiceWorker]);
 
   const isInstallable = !isStandalone && (Boolean(deferredPrompt) || (isIos && !isStandalone));
