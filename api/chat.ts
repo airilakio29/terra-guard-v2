@@ -229,65 +229,172 @@ async function callGemini(
   return { ok: false, status: lastStatus, error: lastError };
 }
 
+let cachedGroqModel: string | null = null;
+let cachedGroqModelsList: { ids: string[]; fetchedAt: number } | null = null;
+
+function isChatModelId(id: string): boolean {
+  const lower = id.toLowerCase();
+  if (
+    /(whisper|tts|playai|orpheus|guard|safeguard|embed|rerank|vision-preview|distil-whisper|speech|audio|moderation)/.test(
+      lower
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function scoreGroqModel(id: string): number {
+  const lower = id.toLowerCase();
+  if (lower.includes('llama-4-maverick')) return 100;
+  if (lower.includes('llama-4-scout')) return 95;
+  if (lower.includes('llama-3.3-70b')) return 90;
+  if (lower.includes('gpt-oss-120b')) return 88;
+  if (lower.includes('qwen3-32b') || lower.includes('qwen')) return 84;
+  if (lower.includes('gpt-oss-20b')) return 82;
+  if (lower.includes('kimi')) return 80;
+  if (lower.includes('llama-3.1-8b')) return 75;
+  if (lower.includes('llama')) return 70;
+  if (lower.includes('gemma')) return 65;
+  if (lower.includes('compound')) return 50;
+  return 40;
+}
+
+async function discoverGroqChatModels(apiKey: string): Promise<string[]> {
+  if (cachedGroqModelsList && Date.now() - cachedGroqModelsList.fetchedAt < 10 * 60 * 1000) {
+    return cachedGroqModelsList.ids;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return [];
+    }
+    const data = (await res.json()) as { data?: { id?: string; active?: boolean }[] };
+    const ids = (data.data || [])
+      .filter(m => m && typeof m.id === 'string' && m.active !== false && isChatModelId(m.id))
+      .map(m => m.id as string)
+      .sort((a, b) => scoreGroqModel(b) - scoreGroqModel(a));
+
+    cachedGroqModelsList = { ids, fetchedAt: Date.now() };
+    return ids;
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+async function tryGroqModel(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  messages: IncomingMessage[]
+): Promise<ProviderAttemptResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        temperature: 0.45,
+        max_tokens: 512,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages.map(m => ({ role: m.role, content: m.content }))
+        ]
+      })
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      const error = `Groq ${model} HTTP ${res.status}: ${errBody.slice(0, 220)}`;
+      console.error('[TerraGuard AI]', res.status, error);
+      return { ok: false, status: res.status, error };
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const text = (data?.choices?.[0]?.message?.content || '').trim();
+    if (text) {
+      cachedGroqModel = model;
+      return { ok: true, text: text.replace(/::+/g, ':'), model };
+    }
+    return { ok: false, status: 502, error: `Groq ${model} returned empty content.` };
+  } catch (err) {
+    clearTimeout(timer);
+    const error = `Groq ${model} error: ${err instanceof Error ? err.message : String(err)}`;
+    console.error('[TerraGuard AI]', 504, error);
+    return { ok: false, status: 504, error };
+  }
+}
+
 async function callGroq(
   apiKey: string,
   systemPrompt: string,
   messages: IncomingMessage[]
 ): Promise<ProviderAttemptResult> {
-  const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  const preferredModels = cachedGroqModel
+    ? [cachedGroqModel, 'llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant']
+    : ['llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'];
+
+  const tried = new Set<string>();
+  const errors: string[] = [];
   let lastStatus = 502;
-  let lastError = 'Groq returned no completion text.';
+  let sawModelNotFound = false;
 
-  for (const model of models) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+  for (const model of preferredModels) {
+    if (tried.has(model)) continue;
+    tried.add(model);
 
-    try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.45,
-          max_tokens: 512,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...messages.map(m => ({ role: m.role, content: m.content }))
-          ]
-        })
-      });
-      clearTimeout(timer);
+    const attempt = await tryGroqModel(apiKey, model, systemPrompt, messages);
+    if (attempt.ok) return attempt;
 
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        lastStatus = res.status;
-        lastError = `Groq ${model} HTTP ${res.status}: ${errBody.slice(0, 220)}`;
-        console.error('[TerraGuard AI]', res.status, lastError);
-        if (res.status === 401 || res.status === 403) {
-          break;
-        }
-        continue;
-      }
-
-      const data = (await res.json()) as {
-        choices?: { message?: { content?: string } }[];
-      };
-      const text = (data?.choices?.[0]?.message?.content || '').trim();
-      if (text) {
-        return { ok: true, text: text.replace(/::+/g, ':'), model };
-      }
-    } catch (err) {
-      clearTimeout(timer);
-      lastStatus = 504;
-      lastError = `Groq ${model} error: ${err instanceof Error ? err.message : String(err)}`;
-      console.error('[TerraGuard AI]', lastStatus, lastError);
+    if (attempt.status) lastStatus = attempt.status;
+    if (attempt.error) errors.push(attempt.error);
+    if (attempt.status === 401 || attempt.status === 403) {
+      return { ok: false, status: attempt.status, error: errors.join(' | ') };
+    }
+    if (attempt.status === 404 || attempt.status === 400) {
+      sawModelNotFound = true;
+      // Immediately discover active models on first 404/400 instead of guessing blindly
+      break;
     }
   }
-  return { ok: false, status: lastStatus, error: lastError };
+
+  // Self-healing fallback: query Groq's live /models catalog for this API key
+  if (sawModelNotFound || errors.length > 0) {
+    const discovered = await discoverGroqChatModels(apiKey);
+    const candidates = discovered.filter(id => !tried.has(id)).slice(0, 4);
+    for (const model of candidates) {
+      tried.add(model);
+      const attempt = await tryGroqModel(apiKey, model, systemPrompt, messages);
+      if (attempt.ok) return attempt;
+      if (attempt.status) lastStatus = attempt.status;
+      if (attempt.error) errors.push(attempt.error);
+      if (attempt.status === 401 || attempt.status === 403) break;
+    }
+    if (discovered.length === 0) {
+      errors.push('Groq /v1/models returned 0 accessible chat models for this key.');
+    }
+  }
+
+  return { ok: false, status: lastStatus, error: errors.join(' | ') || 'Groq returned no completion text.' };
 }
 
 /**
