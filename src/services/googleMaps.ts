@@ -1,4 +1,5 @@
 // Google Maps loader + Walking Route helper (DirectionsService + Routes API v2 + geometric fallback)
+import { computeWalkingMinutes, computeDrivingMinutes } from '../data/geo';
 
 const envMeta = import.meta.env as Record<string, string | undefined>;
 
@@ -113,9 +114,47 @@ export async function loadGoogleMaps(): Promise<void> {
 
 export interface WalkRoute {
   meters: number;
+  distanceKm: number;
   seconds: number;
-  path?: { lat: number; lng: number }[];
+  walkMinutes: number;
+  driveMinutes: number;
+  path: { lat: number; lng: number }[];
   encodedPolyline?: string;
+  isRoadRoute: boolean;
+}
+
+/** Pure TypeScript decoder for Google Encoded Polyline Algorithm Format */
+export function decodeEncodedPolyline(encoded: string): { lat: number; lng: number }[] {
+  const points: { lat: number; lng: number }[] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+
+  while (index < encoded.length) {
+    let shift = 0;
+    let result = 0;
+    let b: number;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < encoded.length);
+    const dLat = result & 1 ? ~(result >> 1) : result >> 1;
+    lat += dLat;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < encoded.length);
+    const dLng = result & 1 ? ~(result >> 1) : result >> 1;
+    lng += dLng;
+
+    points.push({ lat: lat / 1e5, lng: lng / 1e5 });
+  }
+  return points;
 }
 
 function haversineMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -129,17 +168,48 @@ function haversineMeters(a: { lat: number; lng: number }, b: { lat: number; lng:
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** In-memory route cache keyed by origin+destination rounded to 4 decimals (~11m) */
+const routeMemoryCache = new Map<string, WalkRoute>();
+
+function makeRouteResult(
+  meters: number,
+  path: { lat: number; lng: number }[],
+  isRoadRoute: boolean,
+  encodedPolyline?: string
+): WalkRoute {
+  const safeMeters = Math.max(50, Math.round(meters));
+  const distanceKm = Math.round((safeMeters / 1000) * 100) / 100;
+  // ALWAYS compute realistic walking duration from actual routed distance (~4.8 km/h)
+  const walkMinutes = computeWalkingMinutes(distanceKm);
+  const driveMinutes = computeDrivingMinutes(distanceKm);
+  return {
+    meters: safeMeters,
+    distanceKm,
+    seconds: walkMinutes * 60,
+    walkMinutes,
+    driveMinutes,
+    path,
+    encodedPolyline,
+    isRoadRoute
+  };
+}
+
 /**
- * Fetches a walking route between user location and shelter.
- * 1. Tries built-in Maps JS DirectionsService (works with standard Maps JS API key).
- * 2. Falls back to Google Routes API v2 REST endpoint.
- * 3. Falls back to geometric path if Directions/Routes APIs are not enabled on the key.
+ * Fetches a realistic walking route between user location and shelter.
+ * 1. Checks in-memory cache so Status & Live Map share identical metrics with zero flash.
+ * 2. Tries built-in Maps JS DirectionsService (TravelMode.WALKING).
+ * 3. Falls back to Google Routes API v2 REST endpoint (travelMode: 'WALK').
+ * 4. Falls back to geometric path if Directions/Routes APIs are not enabled on the key.
  */
 export async function fetchWalkRoute(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number }
 ): Promise<WalkRoute> {
-  // 1. Try Maps JS DirectionsService
+  const cacheKey = `${from.lat.toFixed(4)},${from.lng.toFixed(4)}->${to.lat.toFixed(4)},${to.lng.toFixed(4)}`;
+  const cached = routeMemoryCache.get(cacheKey);
+  if (cached) return cached;
+
+  // 1. Try Maps JS DirectionsService (walking mode)
   if (typeof google !== 'undefined' && google.maps?.DirectionsService) {
     try {
       const ds = new google.maps.DirectionsService();
@@ -152,19 +222,17 @@ export async function fetchWalkRoute(
       const leg = route?.legs?.[0];
       if (route && leg) {
         const path = route.overview_path?.map(p => ({ lat: p.lat(), lng: p.lng() })) || [from, to];
-        return {
-          meters: leg.distance?.value ?? Math.round(haversineMeters(from, to) * 1.25),
-          seconds: leg.duration?.value ?? Math.round((haversineMeters(from, to) * 1.25) / 1.3),
-          path,
-          encodedPolyline: route.overview_polyline
-        };
+        const meters = leg.distance?.value ?? Math.round(haversineMeters(from, to) * 1.25);
+        const built = makeRouteResult(meters, path, true, route.overview_polyline);
+        routeMemoryCache.set(cacheKey, built);
+        return built;
       }
     } catch {
       // Continue to Routes API v2 or geometric fallback
     }
   }
 
-  // 2. Try Routes API v2 REST endpoint if key is present
+  // 2. Try Routes API v2 REST endpoint (WALK) if key is present
   const key = await resolveGoogleMapsKey();
   if (key) {
     try {
@@ -184,12 +252,12 @@ export async function fetchWalkRoute(
       if (res.ok) {
         const data = await res.json();
         const r = data.routes?.[0];
-        if (r) {
-          return {
-            meters: r.distanceMeters,
-            seconds: parseInt(String(r.duration), 10),
-            encodedPolyline: r.polyline?.encodedPolyline
-          };
+        if (r && typeof r.distanceMeters === 'number') {
+          const enc = r.polyline?.encodedPolyline as string | undefined;
+          const path = enc ? decodeEncodedPolyline(enc) : [from, to];
+          const built = makeRouteResult(r.distanceMeters, path, true, enc);
+          routeMemoryCache.set(cacheKey, built);
+          return built;
         }
       }
     } catch {
@@ -197,16 +265,12 @@ export async function fetchWalkRoute(
     }
   }
 
-  // 3. Geometric walking path fallback so the route polyline always renders on the map
+  // 3. Geometric walking path fallback so the route polyline always renders cleanly
   const directMeters = haversineMeters(from, to);
   const walkMeters = Math.max(50, Math.round(directMeters * 1.22));
-  const walkSeconds = Math.max(60, Math.round(walkMeters / 1.35));
-  const midLat = (from.lat + to.lat) / 2 + (to.lng - from.lng) * 0.12;
-  const midLng = (from.lng + to.lng) / 2 - (to.lat - from.lat) * 0.12;
-
-  return {
-    meters: walkMeters,
-    seconds: walkSeconds,
-    path: [from, { lat: midLat, lng: midLng }, to]
-  };
+  const midLat = (from.lat + to.lat) / 2 + (to.lng - from.lng) * 0.1;
+  const midLng = (from.lng + to.lng) / 2 - (to.lat - from.lat) * 0.1;
+  const fallback = makeRouteResult(walkMeters, [from, { lat: midLat, lng: midLng }, to], false);
+  routeMemoryCache.set(cacheKey, fallback);
+  return fallback;
 }
