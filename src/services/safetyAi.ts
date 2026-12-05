@@ -5,10 +5,10 @@ import {
 } from '../data/triageProtocols';
 import { getShelterMetrics, type ResolvedShelterRoute } from '../data/geo';
 
-const GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-const GROQ_KEY = import.meta.env.VITE_GROQ_API_KEY as string | undefined;
+const DEV_GEMINI_KEY = (import.meta.env.DEV ? (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) : undefined)?.trim();
+const DEV_GROQ_KEY = (import.meta.env.DEV ? (import.meta.env.VITE_GROQ_API_KEY as string | undefined) : undefined)?.trim();
 
-export const hasGeminiKey = () => Boolean(GEMINI_KEY || GROQ_KEY);
+export const hasGeminiKey = () => Boolean(DEV_GEMINI_KEY || DEV_GROQ_KEY);
 
 export interface SafetyAiReply {
   title: string;
@@ -49,9 +49,9 @@ export function prefetchTriageCache(_lang: Language, _scenario: ScenarioData, _s
 export function detectQueryLanguage(text: string, fallback: Language): Language {
   const lower = text.toLowerCase();
   const bmWords =
-    /\b(hai|helo|salam|assalamualaikum|apa|khabar|terima\s+kasih|baik|faham|ada|adakah|banjir|ke|di|dekat|kat|macam|mana|boleh|tak|tidak|perlu|patut|saya|kami|rumah|air|naik|jalan|kereta|selamat|sekarang|hari|ini|tolong|bantuan|sungai|hujan|cuaca|kemas|suis|tutup|lantai|basah|fius|siapa|awak|anda|terkandas|keluarga)\b/;
+    /\b(hai|helo|salam|assalamualaikum|apa|khabar|terima\s+kasih|baik|faham|ada|adakah|banjir|ke|di|dekat|kat|macam|mana|boleh|tak|tidak|perlu|patut|saya|kami|rumah|air|naik|masuk|jalan|kereta|mogok|selamat|sekarang|hari|ini|tolong|bantuan|sungai|hujan|cuaca|jerebu|kemas|suis|tutup|lantai|basah|fius|renjat|siapa|awak|anda|terkandas|terperangkap|lemas|keluarga)\b/;
   const enWords =
-    /\b(hi|hello|hey|morning|evening|thanks|thank|test|testing|is|are|there|flood|flooding|in|at|near|what|how|can|should|my|house|water|rising|safe|now|today|help|shelter|drive|pack|power|breaker|floor|wet|fuse|weather|rain|who|you|stuck|stranded|family)\b/;
+    /\b(hi|hello|hey|morning|evening|thanks|thank|test|testing|is|are|there|flood|flooded|flooding|rn|in|at|near|what|how|can|should|my|house|home|room|water|rising|safe|now|today|help|shelter|drive|driving|stalled|pack|power|breaker|floor|wet|fuse|shock|weather|rain|haze|who|you|stuck|stranded|trapped|drown|drowning|family)\b/;
   const bmMatch = bmWords.test(lower);
   const enMatch = enWords.test(lower);
   if (bmMatch && !enMatch) return 'bm';
@@ -99,8 +99,16 @@ export interface StreamCallbacks {
   onFirstSentence?: (sentence: string) => void;
 }
 
+interface ServerActionHints {
+  showShelterMap?: boolean;
+  showSos?: boolean;
+  showMers999?: boolean;
+  showTnb?: boolean;
+  showBomba?: boolean;
+}
+
 function buildActionPillsFromHints(
-  hints: { showShelterMap?: boolean; showSos?: boolean; showTnb?: boolean; showBomba?: boolean } | undefined,
+  hints: ServerActionHints | undefined,
   ctx: SafetyAiContext,
   isBm: boolean
 ): ChatActionPill[] {
@@ -109,14 +117,27 @@ function buildActionPillsFromHints(
   const metrics = getShelterMetrics(ctx.selectedShelter, ctx.resolvedRoute);
   const shelterName = isBm && ctx.selectedShelter.nameBm ? ctx.selectedShelter.nameBm : ctx.selectedShelter.name;
 
-  if (hints.showTnb) {
+  if (hints.showSos) {
+    pills.push({
+      label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS',
+      type: 'sos'
+    });
+  }
+  if (hints.showMers999) {
+    pills.push({
+      label: isBm ? 'Hubungi MERS 999' : 'Call MERS 999',
+      type: 'call',
+      payload: '999'
+    });
+  }
+  if (hints.showTnb && !hints.showMers999) {
     pills.push({
       label: isBm ? 'Hubungi TNB Careline (15454)' : 'Call TNB Careline (15454)',
       type: 'call',
       payload: '15454'
     });
   }
-  if (hints.showBomba) {
+  if (hints.showBomba && !hints.showMers999) {
     pills.push({
       label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)',
       type: 'call',
@@ -132,18 +153,12 @@ function buildActionPillsFromHints(
       payload: ctx.selectedShelter.id
     });
   }
-  if (hints.showSos) {
-    pills.push({
-      label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS',
-      type: 'sos'
-    });
-  }
   return pills.slice(0, 3);
 }
 
 /**
- * Calls the secure Vercel Serverless Function POST /api/chat (Gemini -> Groq)
- * with the last 10 conversation turns and unified live Perak telemetry.
+ * Calls POST /api/chat (Vercel Serverless Function in production, Vite dev middleware locally).
+ * Logs structured diagnostics to console.error on any non-200 or non-JSON response.
  */
 async function callServerChatApi(
   userText: string,
@@ -152,6 +167,7 @@ async function callServerChatApi(
   effectiveLang: Language
 ): Promise<SafetyAiReply | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    console.error('[TerraGuard AI]', 'offline', 'Browser is offline (navigator.onLine === false).');
     return null;
   }
 
@@ -210,28 +226,37 @@ async function callServerChatApi(
 
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
+      const preview = await res.text().catch(() => '');
+      console.error(
+        '[TerraGuard AI]',
+        res.status,
+        `Expected JSON from /api/chat but got "${contentType || 'unknown'}". Endpoint may be missing (404) or rewritten to index.html. Preview: ${preview.slice(0, 120)}`
+      );
       return null;
     }
 
     const data = (await res.json()) as {
       configured?: boolean;
+      reason?: string;
+      checkedEnvVars?: string[];
       provider?: 'gemini' | 'groq';
       model?: string;
       reply?: string;
-      actionHints?: { showShelterMap?: boolean; showSos?: boolean; showTnb?: boolean; showBomba?: boolean };
+      actionHints?: ServerActionHints;
       error?: string;
     };
 
     if (!res.ok || !data.reply) {
-      if (data.configured === false) {
-        console.info('[SafetyAI] /api/chat not configured yet (set GEMINI_API_KEY or GROQ_API_KEY in Vercel); using offline companion.');
-      } else {
-        console.warn(`[SafetyAI] /api/chat returned HTTP ${res.status}:`, data.error);
-      }
+      console.error(
+        '[TerraGuard AI]',
+        res.status,
+        data.error || data.reason || 'Empty reply from /api/chat',
+        data.checkedEnvVars ? `(checked env vars: ${data.checkedEnvVars.join(', ')})` : ''
+      );
       return null;
     }
 
-    console.info(`[SafetyAI] Live AI reply received via /api/chat (${data.provider || 'gemini'} / ${data.model || 'flash'})`);
+    console.info(`[TerraGuard AI] 200 OK via /api/chat (${data.provider || 'gemini'} / ${data.model || 'flash'})`);
 
     const localMeta = buildHumaneSafetyReply(
       userText,
@@ -261,16 +286,16 @@ async function callServerChatApi(
     };
   } catch (err) {
     clearTimeout(timeoutId);
-    console.warn('[SafetyAI] /api/chat request unavailable, falling back:', err);
+    console.error('[TerraGuard AI]', 'network_error', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
 
 /**
  * Primary Safety AI orchestrator:
- * 1. Calls secure serverless POST /api/chat (supports GEMINI_API_KEY & GROQ_API_KEY on Vercel & Vite dev).
- * 2. Falls back cleanly to direct client key if configured locally.
- * 3. Falls back smoothly to our upgraded offline conversational engine with unified shelter metrics.
+ * 1. Calls POST /api/chat (Vercel Serverless Function in production, Vite dev middleware locally).
+ * 2. In local DEV only, optionally falls back to direct client VITE_GEMINI_API_KEY / VITE_GROQ_API_KEY if /api/chat failed.
+ * 3. Falls back smoothly to the emergency-first offline conversational engine with unified shelter metrics.
  */
 export async function askSafetyAiStreaming(
   userText: string,
@@ -280,7 +305,7 @@ export async function askSafetyAiStreaming(
 ): Promise<SafetyAiReply> {
   const effectiveLang = detectQueryLanguage(userText, ctx.language);
 
-  // 1. Try secure serverless /api/chat endpoint first
+  // 1. Always try /api/chat first (works in both Vercel production & local Vite dev)
   const serverReply = await callServerChatApi(userText, ctx, history, effectiveLang);
   if (serverReply) {
     if (callbacks?.onFirstSentence) {
@@ -289,8 +314,8 @@ export async function askSafetyAiStreaming(
     return serverReply;
   }
 
-  // 2. If offline or no client fallback key, use upgraded local conversational engine
-  if ((!GEMINI_KEY && !GROQ_KEY) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+  // 2. Production strictly routes through /api/chat; fall back to emergency-first offline engine if unavailable
+  if (!import.meta.env.DEV || (!DEV_GEMINI_KEY && !DEV_GROQ_KEY) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     const fallback = buildLocalFallbackReply(userText, ctx, false);
     if (callbacks?.onFirstSentence) {
       callbacks.onFirstSentence(fallback.humaneText.split('\n')[0]);
@@ -298,14 +323,15 @@ export async function askSafetyAiStreaming(
     return fallback;
   }
 
-  // 3. Direct client fallback if developer set VITE_GEMINI_API_KEY / VITE_GROQ_API_KEY without server proxy
+  // 3. Dev-only direct fallback if VITE_GEMINI_API_KEY or VITE_GROQ_API_KEY is present
   const isBm = effectiveLang === 'bm';
   const metrics = getShelterMetrics(ctx.selectedShelter, ctx.resolvedRoute);
   const shelterName = isBm && ctx.selectedShelter.nameBm ? ctx.selectedShelter.nameBm : ctx.selectedShelter.name;
   const systemInstruction = `You are Terra Guard AI, a warm, calm Malaysian civic safety companion for Perak.
 Language: Reply naturally in the user's language (EN, BM, or Manglish).
+CRITICAL SAFETY OVERRIDE: If the user reports active danger (water entering house, flooding, trapped, electrical hazard, injury), IMMEDIATELY prioritize physical safety with urgent step-by-step rescue actions (move high, dry-floor breaker check or TNB 15454, call MERS 999 / Bomba 994) — EVEN IF district sensors say Safe Condition. Never dismiss their report or say it is safe.
 Live Context: ${ctx.scenario.locationName} (${ctx.scenario.riskLevel.toUpperCase()}), Weather: ${ctx.weather?.description || 'Partly cloudy'}, Temp: ${Math.round(ctx.weather?.tempC ?? 29)}°C, IPU: ${ctx.weather?.ipuIndex ?? 55}, Nearest Shelter: ${shelterName} (${metrics.distanceKm} km, ~${metrics.walkMinutes} min walk).
-Respond warmly to greetings/tests, use live telemetry for safety/shelter/weather questions, never output double colons (::), and keep replies concise under 180 words.`;
+Never output double colons (::) and keep replies concise under 180 words.`;
 
   const recentHistory = history.filter(h => h.text?.trim()).slice(-9);
   const humaneMeta = buildHumaneSafetyReply(
@@ -317,10 +343,10 @@ Respond warmly to greetings/tests, use live telemetry for safety/shelter/weather
     ctx.resolvedRoute
   );
 
-  if (GEMINI_KEY) {
+  if (DEV_GEMINI_KEY) {
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(DEV_GEMINI_KEY)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -354,9 +380,55 @@ Respond warmly to greetings/tests, use live telemetry for safety/shelter/weather
             hotlines: VERIFIED_EMERGENCY_HOTLINES
           };
         }
+      } else {
+        console.error('[TerraGuard AI]', res.status, 'Dev direct Gemini fallback failed.');
       }
     } catch (err) {
-      console.error('[SafetyAI] Direct Gemini fallback failed:', err);
+      console.error('[TerraGuard AI]', 'dev_gemini_error', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (DEV_GROQ_KEY) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${DEV_GROQ_KEY}`
+        },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          temperature: 0.45,
+          max_tokens: 480,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            ...recentHistory.map(h => ({ role: h.sender === 'user' ? 'user' : 'assistant', content: h.text })),
+            { role: 'user', content: userText }
+          ]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = (data?.choices?.[0]?.message?.content || '').trim().replace(/::+/g, ':');
+        if (text) {
+          return {
+            title: humaneMeta.title,
+            humaneText: text,
+            authority: isBm ? 'Garis Panduan Sah NADMA & Telemetri Langsung' : 'Verified NADMA & Live Perak Telemetry',
+            actionPills: humaneMeta.actionPills,
+            followUps: humaneMeta.followUps,
+            source: 'live',
+            aiProvider: 'groq',
+            steps: [text],
+            suggestions: humaneMeta.followUps.map(f => f.prompt),
+            hotlines: VERIFIED_EMERGENCY_HOTLINES
+          };
+        }
+      } else {
+        console.error('[TerraGuard AI]', res.status, 'Dev direct Groq fallback failed.');
+      }
+    } catch (err) {
+      console.error('[TerraGuard AI]', 'dev_groq_error', err instanceof Error ? err.message : String(err));
     }
   }
 
