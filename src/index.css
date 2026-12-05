@@ -607,6 +607,7 @@ select,
 
 html, body {
   width: 100%;
+  max-width: 100vw;
   min-height: 100%;
   overflow-x: hidden;
   font-family: var(--font-family);
@@ -616,11 +617,25 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* App Outer Shell - Guarantees NO viewport overflow */
+#root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+/* Permanently eliminate iOS Safari input auto-zoom (must be >= 16px on all form controls) */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+/* App Outer Shell - Guarantees NO viewport overflow and locks to visualViewport on iOS */
 .app-outer-shell {
   width: 100%;
-  height: 100vh;
-  max-height: 100dvh;
+  max-width: 100vw;
+  height: var(--vvh, 100dvh);
+  max-height: var(--vvh, 100dvh);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -698,15 +713,24 @@ html, body {
 }
 
 @media (max-width: 640px) {
+  html, body {
+    height: var(--vvh, 100dvh);
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+  }
   .app-outer-shell {
     padding: 0;
+    height: var(--vvh, 100dvh);
+    max-height: var(--vvh, 100dvh);
   }
   .desktop-only-bar {
     display: none;
   }
   .app-container {
     max-width: 100% !important;
-    height: 100dvh !important;
+    width: 100%;
+    height: var(--vvh, 100dvh) !important;
     border-radius: 0;
     border: none;
     box-shadow: none;
@@ -1687,7 +1711,7 @@ html, body {
   box-shadow: var(--sheet-shadow);
   overflow: hidden;
   will-change: height;
-  transition: height 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: height 300ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .draggable-sheet--dragging {
@@ -2222,18 +2246,28 @@ html, body {
   background: var(--border-subtle);
 }
 
-/* Chat Assistant Screen (Modern Messaging UI) */
+/* Chat Assistant Screen (Strict 3-Part Flex Column — WhatsApp / Instagram Mobile Keyboard Ergonomics) */
 .assistant-container {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px 14px 10px;
   overflow: hidden;
   gap: 10px;
 }
 
+.assistant-container--keyboard {
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  gap: 8px;
+}
+
 .assistant-disclaimer {
   background: var(--brand-surface);
-  padding: 10px 14px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
@@ -2242,17 +2276,38 @@ html, body {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  min-width: 0;
+}
+
+.assistant-disclaimer__text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .chat-message-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding-bottom: 6px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+.chat-composer-dock {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+  width: 100%;
+  min-width: 0;
 }
 
 .chat-message-list::-webkit-scrollbar {
@@ -2308,13 +2363,28 @@ html, body {
 .chat-source-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 2px 8px;
   border-radius: var(--radius-full);
   font-size: 10px;
   font-weight: 700;
   background: var(--brand-surface);
   color: var(--brand-primary);
+  white-space: nowrap;
+}
+
+.chat-source-pill--live {
+  background: var(--safe-bg);
+  color: var(--safe-text);
+}
+
+.chat-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--safe-accent);
+  display: inline-block;
+  flex-shrink: 0;
 }
 
 /* Humane Conversational Content Typography */
@@ -2463,13 +2533,18 @@ html, body {
 }
 
 .chat-authority-tag {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 5px;
   font-size: 11px;
   color: var(--text-muted);
   font-weight: 500;
-  max-width: 65%;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.chat-authority-tag__text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2480,6 +2555,7 @@ html, body {
   align-items: center;
   gap: 6px;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .chat-bubble--thinking {
@@ -2555,6 +2631,8 @@ html, body {
   padding: 6px 12px;
   border-radius: var(--radius-full);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all var(--transition-fast);
 }
 
@@ -2567,20 +2645,23 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 6px 6px 16px;
+  padding: 5px 6px 5px 16px;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .chat-input {
   flex: 1;
   min-width: 0;
-  padding: 8px 0;
+  padding: 7px 0;
   border: none;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.35;
   font-family: inherit;
   outline: none;
   background: transparent;
@@ -6366,17 +6447,25 @@ html, body {
 @media (max-width: 640px), (display-mode: standalone) {
   .app-outer-shell {
     padding: 0;
-    height: 100dvh;
+    height: var(--vvh, 100dvh);
+    max-width: 100vw;
+    overflow-x: hidden;
   }
   .desktop-only-bar {
     display: none !important;
   }
   .app-container {
-    height: 100dvh;
+    height: var(--vvh, 100dvh);
     border: none !important;
     box-shadow: none !important;
     border-radius: var(--radius-none) !important;
     max-width: 100% !important;
+    overflow-x: hidden;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 

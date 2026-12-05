@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { 
-  Send, 
-  Volume2, 
-  VolumeX, 
-  ShieldCheck, 
-  Bot, 
-  User, 
+import {
+  Send,
+  Volume2,
+  VolumeX,
+  ShieldCheck,
+  Bot,
+  User,
   Sparkles,
   PhoneCall,
   RotateCcw,
@@ -22,29 +22,48 @@ import { useApp } from '../context/AppContext';
 import { INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
 import type { ChatActionPill, ChatFollowUp } from '../types';
 
-export const AssistantScreen: React.FC = () => {
-  const { 
+interface AssistantScreenProps {
+  isKeyboardOpen?: boolean;
+}
+
+export const AssistantScreen: React.FC<AssistantScreenProps> = ({ isKeyboardOpen = false }) => {
+  const {
     language,
-    messages, 
+    messages,
     isAiThinking,
     thinkingStatusText,
     skipStreaming,
     activeFollowUpChips,
-    sendChatMessage, 
+    sendChatMessage,
     setActiveTab,
-    isSpeaking, 
-    speakText, 
-    stopSpeaking, 
-    t 
+    isSpeaking,
+    speakText,
+    stopSpeaking,
+    t
   } = useApp();
 
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
   const bm = language === 'bm';
 
+  const scrollToLatest = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollToLatest('smooth');
   }, [messages, isAiThinking]);
+
+  useEffect(() => {
+    if (!isKeyboardOpen) return;
+    const t1 = window.setTimeout(() => scrollToLatest('smooth'), 60);
+    const t2 = window.setTimeout(() => scrollToLatest('auto'), 240);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isKeyboardOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,17 +88,19 @@ export const AssistantScreen: React.FC = () => {
         .map(m => m.text.toLowerCase().trim())
     );
 
-    const pool: ChatFollowUp[] = (activeFollowUpChips && activeFollowUpChips.length > 0)
-      ? activeFollowUpChips
-      : (INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en);
+    const pool: ChatFollowUp[] =
+      activeFollowUpChips && activeFollowUpChips.length > 0
+        ? activeFollowUpChips
+        : INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en;
 
     const filtered = pool.filter(
-      c => !userAskedTexts.has(c.prompt.toLowerCase().trim()) && !userAskedTexts.has(c.label.toLowerCase().trim())
+      c =>
+        !userAskedTexts.has(c.prompt.toLowerCase().trim()) &&
+        !userAskedTexts.has(c.label.toLowerCase().trim())
     );
 
     if (filtered.length > 0) return filtered;
 
-    // Fallback to fresh initial chips if all current ones were asked
     return (INITIAL_FOLLOW_UP_CHIPS[language] || INITIAL_FOLLOW_UP_CHIPS.en).filter(
       c => !userAskedTexts.has(c.prompt.toLowerCase().trim())
     );
@@ -154,11 +175,14 @@ export const AssistantScreen: React.FC = () => {
             );
           }
 
-          const isCheckInQuestion = (trimmed.endsWith('?') || trimmed.includes('?')) && pIdx === paragraphs.length - 1 && paragraphs.length > 1;
+          const isCheckInQuestion =
+            (trimmed.endsWith('?') || trimmed.includes('?')) &&
+            pIdx === paragraphs.length - 1 &&
+            paragraphs.length > 1;
 
           return (
-            <p 
-              key={pIdx} 
+            <p
+              key={pIdx}
               className={`chat-humane-para ${isCheckInQuestion ? 'chat-humane-checkin' : ''}`}
             >
               {renderInlineFormatted(trimmed)}
@@ -172,7 +196,7 @@ export const AssistantScreen: React.FC = () => {
             <button
               type="button"
               className="chat-skip-chip"
-              onClick={(e) => {
+              onClick={e => {
                 e.stopPropagation();
                 skipStreaming();
               }}
@@ -188,20 +212,21 @@ export const AssistantScreen: React.FC = () => {
   };
 
   return (
-    <div className="screen-scroll-container assistant-container">
-      {/* Official Guidelines Header Banner */}
+    <div className={`assistant-container ${isKeyboardOpen ? 'assistant-container--keyboard' : ''}`}>
+      {/* 1. Fixed Top Compact Disclaimer Banner (Non-scrolling) */}
       <div className="assistant-disclaimer">
-        <ShieldCheck size={16} />
-        <span>{t.verifiedCivilDefence}</span>
+        <ShieldCheck size={15} style={{ flexShrink: 0 }} />
+        <span className="assistant-disclaimer__text">{t.verifiedCivilDefence}</span>
       </div>
 
-      {/* Messages Feed */}
-      <div className="chat-message-list">
-        {messages.map((m) => {
+      {/* 2. Scrollable Messages Feed (flex: 1; min-height: 0; overscroll-contain) */}
+      <div ref={messageListRef} className="chat-message-list">
+        {messages.map(m => {
           const isUser = m.sender === 'user';
+          const isLiveAi = m.source === 'live' || m.source === 'gemini';
           return (
-            <div 
-              key={m.id} 
+            <div
+              key={m.id}
               className={`chat-bubble ${isUser ? 'chat-bubble--user' : 'chat-bubble--assistant chat-bubble--reveal'}`}
               onClick={() => {
                 if (m.isStreaming) skipStreaming();
@@ -212,11 +237,17 @@ export const AssistantScreen: React.FC = () => {
                 <span>{isUser ? (bm ? 'Anda' : 'You') : 'Terra Guard AI'}</span>
                 <span>• {m.timestamp}</span>
                 {!isUser && m.source && (
-                  <span className="chat-source-pill">
-                    <Sparkles size={10} />
-                    {m.source === 'gemini'
-                      ? 'Gemini AI'
-                      : (bm ? 'Protokol Sah' : 'Verified SOP')}
+                  <span className={`chat-source-pill ${isLiveAi ? 'chat-source-pill--live' : ''}`}>
+                    {isLiveAi ? <span className="chat-live-dot" /> : <Sparkles size={10} />}
+                    <span>
+                      {isLiveAi
+                        ? bm
+                          ? 'AI Langsung'
+                          : 'Live AI'
+                        : bm
+                          ? 'Mod Luar Talian'
+                          : 'Offline Mode'}
+                    </span>
                   </span>
                 )}
               </div>
@@ -226,11 +257,11 @@ export const AssistantScreen: React.FC = () => {
                 {renderBubbleBody(m.text, isUser, m.isStreaming)}
               </div>
 
-              {/* Actionable In-Chat Quick Action Pills */}
+              {/* Actionable In-Chat Quick Action Pills (Only when relevant) */}
               {!isUser && !m.isStreaming && m.actionPills && m.actionPills.length > 0 && (
                 <div className="chat-action-pills-row" role="group" aria-label="Interactive Quick Actions">
                   {m.actionPills.map((pill: ChatActionPill, pIdx: number) => {
-                    const cleanLabel = pill.label.replace(/^[📍🆘📞]\s*/, '').trim();
+                    const cleanLabel = pill.label.replace(/^[📍🆘📞]\s*/u, '').trim();
                     if (pill.type === 'map') {
                       return (
                         <button
@@ -274,12 +305,12 @@ export const AssistantScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Minimal Authority Attribution & Audio Read Aloud */}
+              {/* Minimal Authority Attribution & Non-Wrapping Read Aloud Button */}
               {!isUser && !m.isStreaming && (
                 <div className="chat-bubble__footer">
                   <div className="chat-authority-tag">
-                    <ShieldCheck size={12} />
-                    <span>
+                    <ShieldCheck size={12} style={{ flexShrink: 0 }} />
+                    <span className="chat-authority-tag__text">
                       {m.authority || (bm ? 'Garis Panduan Sah Pertahanan Awam' : 'Verified Civil Defence Guidance')}
                     </span>
                   </div>
@@ -331,7 +362,7 @@ export const AssistantScreen: React.FC = () => {
                 <span className="typing-dot" />
               </div>
               <span className="typing-status-text">
-                {thinkingStatusText || (bm ? 'Menyemak amaran & protokol keselamatan...' : 'Checking safety protocols...')}
+                {thinkingStatusText || (bm ? 'Menyemak data langsung Perak…' : 'Checking live Perak data…')}
               </span>
             </div>
           </div>
@@ -340,46 +371,53 @@ export const AssistantScreen: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Dynamic Context-Aware Follow-Up Chips */}
-      {availableChips.length > 0 && (
-        <div className="triage-quick-strip" role="group" aria-label="Quick Safety Prompts">
-          {availableChips.map((chip) => {
-            const IconComp = getChipIcon(chip.id);
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                className="triage-quick-btn"
-                onClick={() => sendChatMessage(chip.prompt)}
-                disabled={isAiThinking}
-              >
-                <IconComp size={13} />
-                <span>{chip.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* 3. Sticky Bottom Composer (Horizontal Suggestion Chips + 16px iOS-Safe Input + Send Button) */}
+      <div className="chat-composer-dock">
+        {availableChips.length > 0 && (
+          <div className="triage-quick-strip" role="group" aria-label="Quick Safety Prompts">
+            {availableChips.map(chip => {
+              const IconComp = getChipIcon(chip.id);
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className="triage-quick-btn"
+                  onClick={() => sendChatMessage(chip.prompt)}
+                  disabled={isAiThinking}
+                >
+                  <IconComp size={13} />
+                  <span>{chip.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-      {/* Sleek Pill-Shaped Input Bar Pinned Cleanly Above Bottom Nav */}
-      <form onSubmit={handleSubmit} className="chat-input-bar">
-        <input
-          type="text"
-          className="chat-input"
-          placeholder={t.askInputPlaceholder}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
-        <button 
-          type="submit" 
-          className="chat-send-btn"
-          disabled={!input.trim() || isAiThinking}
-          title={t.send}
-          aria-label={t.send}
-        >
-          <Send size={16} />
-        </button>
-      </form>
+        <form onSubmit={handleSubmit} className="chat-input-bar">
+          <input
+            type="text"
+            className="chat-input"
+            placeholder={t.askInputPlaceholder}
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onFocus={() => {
+              window.setTimeout(() => scrollToLatest('smooth'), 120);
+            }}
+            enterKeyHint="send"
+            autoComplete="off"
+          />
+          <button
+            type="submit"
+            className="chat-send-btn"
+            onMouseDown={e => e.preventDefault()}
+            disabled={!input.trim() || isAiThinking}
+            title={t.send}
+            aria-label={t.send}
+          >
+            <Send size={16} />
+          </button>
+        </form>
+      </div>
     </div>
   );
 };
