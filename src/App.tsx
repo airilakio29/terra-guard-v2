@@ -17,16 +17,21 @@ import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { IosInstallModal } from './components/IosInstallModal';
 import Auth from './components/Auth';
 import { Smartphone, LayoutDashboard, Maximize2 } from 'lucide-react';
+import { useVisualViewport } from './hooks/useVisualViewport';
 
 // ─── Dashboard Layout (authenticated or guest users) ─────────────────────────
 
 const MainLayout: React.FC = () => {
   const { activeTab } = useApp();
+  const { isKeyboardOpen } = useVisualViewport();
   // Default to 'dashboard' (960px) on desktop to prevent any cramped cutoffs!
   const [viewMode, setViewMode] = useState<'mobile' | 'dashboard' | 'full'>('dashboard');
 
+  // Auto-hide bottom nav while typing in Safety AI so composer sits flush above iOS keyboard
+  const hideBottomNav = isKeyboardOpen && activeTab === 'assistant';
+
   return (
-    <div className="app-outer-shell">
+    <div className={`app-outer-shell ${isKeyboardOpen ? 'app-outer-shell--keyboard' : ''}`}>
       <FloatingBackground />
 
       {/* Desktop View Mode Switcher Toolbar */}
@@ -53,19 +58,19 @@ const MainLayout: React.FC = () => {
       </div>
 
       {/* Main App Container */}
-      <div className={`app-container app-container--${viewMode}`}>
+      <div className={`app-container app-container--${viewMode} ${hideBottomNav ? 'app-container--keyboard-chat' : ''}`}>
         <Header />
         <OfflineBanner />
 
         <div key={activeTab} className="tab-screen-container">
           {activeTab === 'status' && <StatusScreen />}
           {activeTab === 'map' && <MapScreen />}
-          {activeTab === 'assistant' && <AssistantScreen />}
+          {activeTab === 'assistant' && <AssistantScreen isKeyboardOpen={isKeyboardOpen} />}
           {activeTab === 'sos' && <SosScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
         </div>
 
-        <BottomNav />
+        {!hideBottomNav && <BottomNav />}
       </div>
 
       {/* Floating PWA Controls & Dialogs */}
@@ -102,7 +107,9 @@ const AppRoot: React.FC = () => {
           opacity: isSplashHidden ? 0 : 1,
           transition: 'opacity 250ms ease-in',
           width: '100%',
-          minHeight: '100vh',
+          maxWidth: '100vw',
+          height: 'var(--vvh, 100dvh)',
+          overflow: 'hidden',
         }}
         inert={isSplashHidden ? true : undefined}
       >
