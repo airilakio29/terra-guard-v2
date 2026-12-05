@@ -12,6 +12,8 @@ import {
   detectQueryLanguage
 } from '../services/safetyAi';
 import { buildHumaneSafetyReply, detectDetailedIntent, INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
+import { type ResolvedShelterRoute, toLatLng } from '../data/geo';
+import { fetchWalkRoute } from '../services/googleMaps';
 
 import { useAuth } from './AuthContext';
 import { DEFAULT_THEME_ID, getThemeById, applyTheme, THEME_REGISTRY } from '../data/themes';
@@ -67,6 +69,12 @@ interface AppContextType {
   setReduceEffects: (val: boolean) => void;
   reduceMotion: boolean;
   setReduceMotion: (val: boolean) => void;
+
+  // Unified Shelter Route Cache & Map Theme Layer Sync
+  shelterRoutes: Record<string, ResolvedShelterRoute>;
+  setShelterRoute: (route: ResolvedShelterRoute) => void;
+  mapLayerOverride: 'auto' | 'roadmap' | 'dark' | 'terrain' | 'hybrid';
+  setMapLayerOverride: (layer: 'auto' | 'roadmap' | 'dark' | 'terrain' | 'hybrid') => void;
 
   // Civilian Profile & Avatar Customization
   avatarUrl: string;
@@ -234,11 +242,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentScenario = isLiveMode ? liveScenario : (SCENARIOS[scenario] || SCENARIOS.advisory);
   const [selectedShelter, setSelectedShelter] = useState<ShelterInfo>(currentScenario.shelters[0]);
 
+  // Unified shelter walking route cache (shared between Status dashboard, Preview Map, and Live Map)
+  const [shelterRoutes, setShelterRoutes] = useState<Record<string, ResolvedShelterRoute>>({});
+  const setShelterRoute = useCallback((route: ResolvedShelterRoute) => {
+    setShelterRoutes(prev => {
+      const existing = prev[route.shelterId];
+      if (
+        existing &&
+        existing.originKey === route.originKey &&
+        existing.meters === route.meters &&
+        existing.walkMinutes === route.walkMinutes &&
+        existing.isRoadRoute === route.isRoadRoute
+      ) {
+        return prev;
+      }
+      return { ...prev, [route.shelterId]: route };
+    });
+  }, []);
+
+  // Map tile layer preference: 'auto' follows active theme (Dark for Monsoon Slate, Map for Light themes)
+  const [mapLayerOverride, setMapLayerOverride] = useState<'auto' | 'roadmap' | 'dark' | 'terrain' | 'hybrid'>('auto');
+
   useEffect(() => {
     if (currentScenario.shelters.length > 0) {
       setSelectedShelter(currentScenario.shelters[0]);
     }
   }, [currentScenario.nearestShelterId, currentScenario.lat, currentScenario.lon, isLiveMode, scenario]);
+
+  // Pre-resolve walking route for active/nearest shelter so Status & Live Map always agree with zero flash
+  useEffect(() => {
+    const targetShelter = selectedShelter || currentScenario.shelters[0];
+    if (!targetShelter) return;
+    let cancelled = false;
+    const origin =
+      isGpsLocked && userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lon }
+        : { lat: currentScenario.lat, lng: currentScenario.lon };
+    const originKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}`;
+    const dest = toLatLng(currentScenario, targetShelter.coords.x, targetShelter.coords.y, targetShelter.lat, targetShelter.lon);
+
+    fetchWalkRoute(origin, dest)
+      .then(r => {
+        if (cancelled) return;
+        setShelterRoute({
+          shelterId: targetShelter.id,
+          originKey,
+          meters: r.meters,
+          distanceKm: r.distanceKm,
+          walkMinutes: r.walkMinutes,
+          driveMinutes: r.driveMinutes,
+          path: r.path,
+          isRoadRoute: r.isRoadRoute
+        });
+      })
+      .catch(() => {
+        // Ignore; Haversine fallback in getShelterMetrics handles offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentScenario,
+    selectedShelter,
+    isGpsLocked,
+    userLocation,
+    setShelterRoute
+  ]);
 
   // Offline checklist state with localStorage
   const [checklist, setChecklist] = useState<Record<string, boolean>>(() => {
@@ -805,6 +875,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const themeConfig = getThemeById(themeId);
     applyTheme(themeConfig, reduceEffects, reduceMotion);
+    // Auto-sync map layer with theme unless user explicitly chose Satellite or Terrain
+    setMapLayerOverride(prev => (prev === 'roadmap' || prev === 'dark' ? 'auto' : prev));
   }, [themeId, reduceEffects, reduceMotion]);
 
   useEffect(() => {
@@ -978,6 +1050,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setReduceEffects,
         reduceMotion,
         setReduceMotion,
+        shelterRoutes,
+        setShelterRoute,
+        mapLayerOverride,
+        setMapLayerOverride,
         avatarUrl,
         updateAvatar,
         displayName,
