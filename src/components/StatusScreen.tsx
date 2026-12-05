@@ -184,7 +184,7 @@ export const StatusScreen: React.FC = () => {
                   {isDanger && <AlertOctagon size={24} />}
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px 8px', marginBottom: '6px' }}>
                     <span className="status-card__badge-pill">
                       {isDanger && <span className="hero-live-ping" />}
                       <span>
@@ -283,9 +283,9 @@ export const StatusScreen: React.FC = () => {
             }}
           >
             <div className="radar-preview-card__header">
-              <div className="section-title" style={{ marginBottom: 0 }}>
-                <Compass size={16} color="var(--brand-primary)" />
-                <span>{bm ? 'Radar Situasi & PPS Terdekat' : 'Live Situation & Shelter Radar'}</span>
+              <div className="section-title" style={{ marginBottom: 0, minWidth: 0, flex: 1 }}>
+                <Compass size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+                <span style={{ minWidth: 0, overflowWrap: 'break-word' }}>{bm ? 'Radar Situasi & PPS Terdekat' : 'Live Situation & Shelter Radar'}</span>
               </div>
               <span className="radar-open-link">
                 <span>{bm ? 'Buka Peta' : 'Open Map'}</span>
