@@ -1,6 +1,61 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { processChatRequest } from './api/chat.ts';
+
+function terraGuardDevChatApi(env: Record<string, string>): Plugin {
+  return {
+    name: 'terra-guard-dev-chat-api',
+    configureServer(server) {
+      server.middlewares.use('/api/chat', (req, res, next) => {
+        if (!req.url || (req.url !== '/' && !req.url.startsWith('/?'))) {
+          next();
+          return;
+        }
+
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+        if (req.method === 'OPTIONS') {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end(JSON.stringify({ reason: 'method_not_allowed', error: 'Method not allowed. Use POST /api/chat.' }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          const rawBody = Buffer.concat(chunks).toString('utf-8');
+          void processChatRequest(rawBody, {
+            GEMINI_API_KEY: env.GEMINI_API_KEY || process.env.GEMINI_API_KEY,
+            VITE_GEMINI_API_KEY: env.VITE_GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY,
+            GOOGLE_GEMINI_API_KEY: env.GOOGLE_GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY,
+            GROQ_API_KEY: env.GROQ_API_KEY || process.env.GROQ_API_KEY,
+            VITE_GROQ_API_KEY: env.VITE_GROQ_API_KEY || process.env.VITE_GROQ_API_KEY
+          })
+            .then(result => {
+              res.statusCode = result.status;
+              res.end(JSON.stringify(result.payload));
+            })
+            .catch(err => {
+              res.statusCode = 500;
+              res.end(
+                JSON.stringify({
+                  reason: 'dev_middleware_error',
+                  error: err instanceof Error ? err.message : String(err)
+                })
+              );
+            });
+        });
+      });
+    }
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -25,6 +80,7 @@ export default defineConfig(({ mode }) => {
       : undefined,
     plugins: [
       react(),
+      terraGuardDevChatApi(env),
       VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -183,7 +239,7 @@ export default defineConfig(({ mode }) => {
           },
           // 5. Explicitly NEVER cache Firebase Auth, Firestore writes, Google Maps JS/Routes, or AI calls
           {
-            urlPattern: /^https:\/\/identitytoolkit\.googleapis\.com\/.*|^https:\/\/securetoken\.googleapis\.com\/.*|^https:\/\/firestore\.googleapis\.com\/.*|^https:\/\/generativelanguage\.googleapis\.com\/.*|^https:\/\/maps\.googleapis\.com\/.*|^https:\/\/routes\.googleapis\.com\/.*/i,
+            urlPattern: /^\/api\/chat.*|^https:\/\/api\.groq\.com\/.*|^https:\/\/identitytoolkit\.googleapis\.com\/.*|^https:\/\/securetoken\.googleapis\.com\/.*|^https:\/\/firestore\.googleapis\.com\/.*|^https:\/\/generativelanguage\.googleapis\.com\/.*|^https:\/\/maps\.googleapis\.com\/.*|^https:\/\/routes\.googleapis\.com\/.*/i,
             handler: 'NetworkOnly',
           },
         ],
