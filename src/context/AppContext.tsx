@@ -41,6 +41,8 @@ interface AppContextType {
   weather: LiveWeather | null;
   weatherError: string | null;
   userLocation: { lat: number; lon: number } | null;
+  gpsAccuracyMeters: number | null;
+  locationError: string | null;
   isGpsLocked: boolean;
   locating: boolean;
   locateMe: () => void;
@@ -201,8 +203,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return DEFAULT_MY_COORDS;
   });
-  const [isGpsLocked, setIsGpsLocked] = useState<boolean>(true);
+  const [isGpsLocked, setIsGpsLocked] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem('terra_guard_live_coords_v4'));
+    } catch {
+      return false;
+    }
+  });
+  const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const hasRealGpsRef = useRef(false);
+  const weatherReqSeqRef = useRef(0);
 
   // Live weather + Malaysian IPU + Live Shelters -> Dynamic Real-Life Scenario
   const [weather, setWeather] = useState<LiveWeather | null>(null);
@@ -364,18 +376,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setWeatherError('missing-key');
       return;
     }
+    const reqId = ++weatherReqSeqRef.current;
     try {
       const w = await fetchLiveWeather(target.lat, target.lon, language);
+      if (reqId !== weatherReqSeqRef.current) return;
       setWeather(w);
       setWeatherError(null);
 
       const shelters = await fetchNearbyRealShelters(target.lat, target.lon, w.placeName);
+      if (reqId !== weatherReqSeqRef.current) return;
       setLiveShelters(shelters);
 
       const dynamicScenario = buildLiveScenario(target.lat, target.lon, w, shelters);
       setLiveScenario(dynamicScenario);
       setScenario(dynamicScenario.riskLevel);
     } catch (e) {
+      if (reqId !== weatherReqSeqRef.current) return;
       setWeatherError(e instanceof Error ? e.message : 'Weather unavailable');
     }
   }, [activeCoords.lat, activeCoords.lon, language]);
@@ -398,17 +414,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const locateMe = useCallback(() => {
     setIsLiveMode(true);
     if (!('geolocation' in navigator)) {
+      setLocationError(
+        language === 'bm'
+          ? 'Pelayar ini tidak menyokong GPS.'
+          : 'Geolocation is not supported by this browser.'
+      );
       setLocating(false);
       return;
     }
     setLocating(true);
     setWeatherError(null);
+    setLocationError(null);
 
     const onGpsSuccess = (pos: GeolocationPosition) => {
       const coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      hasRealGpsRef.current = true;
+      setGpsAccuracyMeters(
+        typeof pos.coords.accuracy === 'number' && Number.isFinite(pos.coords.accuracy)
+          ? Math.round(pos.coords.accuracy)
+          : null
+      );
+      setLocationError(null);
       setUserLocation(coords);
       setIsGpsLocked(true);
       setIsLiveMode(true);
+      // Immediately move the live scenario center to the new GPS fix while telemetry refreshes
+      setLiveScenario(prev => ({
+        ...prev,
+        lat: coords.lat,
+        lon: coords.lon
+      }));
       try {
         localStorage.setItem('terra_guard_live_coords_v4', JSON.stringify(coords));
       } catch {
@@ -419,53 +454,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void loadWeatherAndRisk(coords);
     };
 
+    const fallbackToIp = (err?: GeolocationPositionError) => {
+      if (err?.code === 1) {
+        setLocationError(
+          language === 'bm'
+            ? 'Akses lokasi ditolak. Benarkan lokasi di tetapan pelayar atau gunakan carian bandar.'
+            : 'Location permission denied. Enable location in browser settings or search your town.'
+        );
+      } else if (err) {
+        setLocationError(
+          language === 'bm'
+            ? 'Isyarat GPS tepat tidak tersedia — menggunakan anggaran kawasan.'
+            : 'Exact GPS fix unavailable — using approximate area.'
+        );
+      }
+
+      if (hasRealGpsRef.current) {
+        setLocating(false);
+        return;
+      }
+
+      detectIpLocation().then(ipLoc => {
+        if (ipLoc && !hasRealGpsRef.current) {
+          const coords = { lat: ipLoc.lat, lon: ipLoc.lon };
+          setUserLocation(coords);
+          setIsGpsLocked(true);
+          setIsLiveMode(true);
+          setLiveScenario(prev => ({
+            ...prev,
+            lat: coords.lat,
+            lon: coords.lon,
+            locationName: ipLoc.placeName || prev.locationName,
+            locationArea: ipLoc.region || prev.locationArea
+          }));
+          void loadWeatherAndRisk(coords);
+        }
+      }).finally(() => {
+        setLocating(false);
+      });
+    };
+
     const tryLowAccuracyGps = () => {
       navigator.geolocation.getCurrentPosition(
         onGpsSuccess,
-        () => {
-          // If browser GPS fails or is blocked, auto-detect location by IP
-          detectIpLocation().then(ipLoc => {
-            if (ipLoc) {
-              const coords = { lat: ipLoc.lat, lon: ipLoc.lon };
-              setUserLocation(coords);
-              setIsGpsLocked(true);
-              setIsLiveMode(true);
-              void loadWeatherAndRisk(coords);
-            }
-          }).finally(() => {
-            setLocating(false);
-          });
-        },
-        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+        (err) => fallbackToIp(err),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
       );
     };
 
     navigator.geolocation.getCurrentPosition(
       onGpsSuccess,
-      () => {
-        // Retry with low accuracy (Wi-Fi/cell tower) if high accuracy times out
+      (err) => {
+        if (err.code === 1) {
+          // Permission explicitly denied — don't stall on a second prompt/retry
+          fallbackToIp(err);
+          return;
+        }
+        // Retry with Wi-Fi / cell-tower accuracy if high-accuracy GPS times out
         tryLowAccuracyGps();
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }, [loadWeatherAndRisk]);
+  }, [loadWeatherAndRisk, language]);
 
-  // Automatically detect user location (IP first for instant state matching, then refine via real GPS)
+  // Automatically detect user location (real GPS preferred; IP only as fast non-overwriting fallback)
   useEffect(() => {
     let isMounted = true;
     const initLocation = async () => {
       const saved = localStorage.getItem('terra_guard_live_coords_v4');
-      if (!saved) {
-        // Automatically match user's actual Malaysian state (e.g. Perak, Negeri Sembilan, etc.) via IP
-        const ipLoc = await detectIpLocation();
-        if (isMounted && ipLoc) {
-          const coords = { lat: ipLoc.lat, lon: ipLoc.lon };
-          setUserLocation(coords);
-          void loadWeatherAndRisk(coords);
-        }
-      }
       if (isMounted && 'geolocation' in navigator) {
         locateMe();
+      }
+      if (!saved) {
+        const ipLoc = await detectIpLocation();
+        if (isMounted && ipLoc && !hasRealGpsRef.current) {
+          const coords = { lat: ipLoc.lat, lon: ipLoc.lon };
+          setUserLocation(coords);
+          setLiveScenario(prev => ({
+            ...prev,
+            lat: coords.lat,
+            lon: coords.lon,
+            locationName: ipLoc.placeName || prev.locationName,
+            locationArea: ipLoc.region || prev.locationArea
+          }));
+          void loadWeatherAndRisk(coords);
+        }
       }
     };
     void initLocation();
@@ -489,8 +562,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
       const coords = { lat: geo.lat, lon: geo.lon };
+      hasRealGpsRef.current = true;
+      setLocationError(null);
+      setGpsAccuracyMeters(null);
       setUserLocation(coords);
       setIsGpsLocked(true);
+      setLiveScenario(prev => ({
+        ...prev,
+        lat: coords.lat,
+        lon: coords.lon,
+        locationName: geo.label.split(',')[0]?.trim() || prev.locationName
+      }));
       try {
         localStorage.setItem('terra_guard_live_coords_v4', JSON.stringify(coords));
       } catch {
@@ -1024,6 +1106,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         weather,
         weatherError,
         userLocation,
+        gpsAccuracyMeters,
+        locationError,
         isGpsLocked,
         locating,
         locateMe,

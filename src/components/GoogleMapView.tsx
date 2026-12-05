@@ -84,7 +84,6 @@ export const GoogleMapView: React.FC<Props> = ({
   const onMapTapRef = useRef(onMapTap);
   onMapTapRef.current = onMapTap;
 
-  // Determine active layer: auto-syncs to 'dark' when Monsoon Slate is active
   const activeLayer: ActiveLayerId =
     mapLayerOverride === 'auto' ? (isDarkTheme ? 'dark' : 'roadmap') : mapLayerOverride;
   const effectiveDarkScheme = activeLayer === 'dark';
@@ -97,10 +96,18 @@ export const GoogleMapView: React.FC<Props> = ({
       ? { lat: scenario.lat, lng: scenario.lon }
       : toLatLng(scenario, userGrid.x, userGrid.y);
 
-  // 1. Initialize Google Map instance; rebuild cleanly if Light/Dark colorScheme flips
+  // 1. Initialize Google Map instance with automatic auth-failure fallback to Leaflet
   useEffect(() => {
     let cancelled = false;
     setReady(false);
+
+    const w = window as unknown as { gm_authFailure?: () => void };
+    const prevAuthFailure = w.gm_authFailure;
+    w.gm_authFailure = () => {
+      if (!cancelled) {
+        onFail('auth-failure');
+      }
+    };
 
     (async () => {
       try {
@@ -140,7 +147,7 @@ export const GoogleMapView: React.FC<Props> = ({
         setReady(true);
       } catch (e) {
         const reason = e instanceof Error ? e.message : 'unknown';
-        console.warn('[GoogleMapView] Falling back to vector map:', reason);
+        console.warn('[GoogleMapView] Falling back to interactive Leaflet map:', reason);
         onFail(reason);
       }
     })();
@@ -149,6 +156,7 @@ export const GoogleMapView: React.FC<Props> = ({
       cancelled = true;
       mapRef.current = null;
       trafficRef.current = null;
+      w.gm_authFailure = prevAuthFailure;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveDarkScheme]);
@@ -172,7 +180,7 @@ export const GoogleMapView: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scenario.id, scenario.lat, scenario.lon, userPos.lat, userPos.lng, recenterSignal]);
 
-  // 3b. Respond to floating + / - zoom controls without overriding user pinch-zoom
+  // 3b. Respond to floating + / - zoom controls relative to current zoom
   useEffect(() => {
     if (!ready || !mapRef.current || zoomInSignal === 0) return;
     const curr = mapRef.current.getZoom() ?? 15;
@@ -245,7 +253,6 @@ export const GoogleMapView: React.FC<Props> = ({
       });
     }
 
-    // User GPS Marker
     if (hasAdvancedMarker) {
       try {
         const me = new google.maps.marker.AdvancedMarkerElement({
@@ -270,7 +277,7 @@ export const GoogleMapView: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scenario, filter, selectedShelter.id, language, youAreHere, userPos.lat, userPos.lng]);
 
-  // 5. Walking route polyline + elevation telemetry to selected shelter
+  // 5. Walking route polyline + elevation telemetry
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !selectedShelter) return;
@@ -344,7 +351,7 @@ export const GoogleMapView: React.FC<Props> = ({
     <>
       <div ref={hostRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
       {ready && (
-        <div className="map-layer-pills-bar" style={{ zIndex: 12 }}>
+        <div className="map-layer-pills-bar" style={{ zIndex: 450 }}>
           {(['roadmap', 'dark', 'terrain', 'hybrid'] as ActiveLayerId[]).map(k => (
             <button
               key={k}

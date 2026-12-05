@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { Navigation, Compass } from 'lucide-react';
 import type { ScenarioData, ShelterInfo } from '../types';
-import { loadGoogleMaps, fetchWalkRoute } from '../services/googleMaps';
 import { toLatLng, type ResolvedShelterRoute } from '../data/geo';
+import { fetchOsrmWalkRoute } from './InteractiveMapView';
 
 interface DashboardMapPreviewProps {
   scenario: ScenarioData;
@@ -22,21 +24,12 @@ const getCssVar = (name: string, fallback = '') => {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 };
 
-const createUserDotElement = () => {
-  const wrap = document.createElement('div');
-  wrap.style.cssText =
-    'width:16px;height:16px;border-radius:9999px;background:var(--map-user-pin);border:3px solid var(--bg-surface);box-shadow:0 0 0 4px var(--brand-glow), var(--shadow-md);';
-  return wrap;
-};
-
-const createShelterBadgeElement = () => {
-  const el = document.createElement('div');
-  el.textContent = 'H';
-  el.style.cssText =
-    'width:26px;height:26px;border-radius:9999px;background:var(--map-shelter-pin);color:var(--on-vivid);border:2.5px solid var(--bg-surface);display:flex;align-items:center;justify-content:center;font:800 12px system-ui,sans-serif;box-shadow:var(--shadow-md);';
-  return el;
-};
-
+/**
+ * Compact, non-interactive live Leaflet + Esri ArcGIS map preview for the Status dashboard.
+ * Auto-syncs to Dark Esri tiles in Monsoon Slate, fits bounds around user GPS + nearest shelter,
+ * locks all interactions so vertical mobile scrolling never gets trapped, and shows a themed
+ * skeleton pulse while tiles load.
+ */
 export const DashboardMapPreview: React.FC<DashboardMapPreviewProps> = ({
   scenario,
   nearestShelter,
@@ -50,17 +43,13 @@ export const DashboardMapPreview: React.FC<DashboardMapPreviewProps> = ({
   bm
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const [mapState, setMapState] = useState<'loading' | 'ready' | 'offline'>('loading');
+  const mapRef = useRef<L.Map | null>(null);
+  const tilesGroupRef = useRef<L.LayerGroup | null>(null);
+  const overlaysGroupRef = useRef<L.LayerGroup | null>(null);
+  const [tilesReady, setTilesReady] = useState(false);
 
-  const effectiveDark =
-    mapLayerOverride === 'dark' || (mapLayerOverride === 'auto' && isDarkTheme);
-  const effectiveMapType: 'roadmap' | 'terrain' | 'hybrid' =
-    mapLayerOverride === 'terrain'
-      ? 'terrain'
-      : mapLayerOverride === 'hybrid'
-        ? 'hybrid'
-        : 'roadmap';
+  const activeLayer: 'roadmap' | 'dark' | 'terrain' | 'hybrid' =
+    mapLayerOverride === 'auto' ? (isDarkTheme ? 'dark' : 'roadmap') : mapLayerOverride;
 
   const userPos =
     isGpsLocked && userLocation
@@ -75,178 +64,192 @@ export const DashboardMapPreview: React.FC<DashboardMapPreviewProps> = ({
     nearestShelter.lon
   );
 
-  // Initialize non-interactive Google Map preview; rebuild cleanly when Light/Dark colorScheme flips
+  // 1. Initialize locked, non-interactive Leaflet map once
   useEffect(() => {
-    let cancelled = false;
-    setMapState('loading');
+    const el = hostRef.current;
+    if (!el || mapRef.current) return;
 
-    (async () => {
-      try {
-        await loadGoogleMaps();
-        const { Map } = (await google.maps.importLibrary('maps')) as google.maps.MapsLibrary;
-        try {
-          await google.maps.importLibrary('marker');
-        } catch {
-          // Classic Marker fallback
-        }
-        if (cancelled || !hostRef.current) return;
+    const map = L.map(el, {
+      center: [userPos.lat, userPos.lng],
+      zoom: 14,
+      dragging: false,
+      scrollWheelZoom: false,
+      touchZoom: false,
+      doubleClickZoom: false,
+      boxZoom: false,
+      keyboard: false,
+      zoomControl: false,
+      attributionControl: false
+    });
 
-        hostRef.current.innerHTML = '';
-        const mapOptions: google.maps.MapOptions & { colorScheme?: string } = {
-          center: userPos,
-          zoom: 14,
-          mapId: 'DEMO_MAP_ID',
-          mapTypeId: effectiveMapType,
-          colorScheme: effectiveDark ? 'DARK' : 'LIGHT',
-          disableDefaultUI: true,
-          zoomControl: false,
-          draggable: false,
-          scrollwheel: false,
-          disableDoubleClickZoom: true,
-          gestureHandling: 'none',
-          keyboardShortcuts: false,
-          clickableIcons: false
-        };
+    tilesGroupRef.current = L.layerGroup().addTo(map);
+    overlaysGroupRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
 
-        const map = new Map(hostRef.current, mapOptions);
-        mapRef.current = map;
-        setMapState('ready');
-      } catch {
-        if (!cancelled) {
-          setMapState('offline');
-        }
-      }
-    })();
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(el);
 
     return () => {
-      cancelled = true;
+      ro.disconnect();
+      map.remove();
       mapRef.current = null;
+      tilesGroupRef.current = null;
+      overlaysGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveDark]);
+  }, []);
 
-  // Update mapTypeId when switching between Map / Terrain / Satellite
+  // 2. Load theme-matched keyless Esri ArcGIS tiles
   useEffect(() => {
-    if (mapState !== 'ready' || !mapRef.current) return;
-    mapRef.current.setMapTypeId(effectiveMapType);
-  }, [mapState, effectiveMapType]);
+    const group = tilesGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    setTilesReady(false);
 
-  // Render markers, route polyline, and auto-fit bounds cleanly around user + nearest shelter
+    let primaryLayer: L.TileLayer;
+
+    if (activeLayer === 'dark') {
+      primaryLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, maxNativeZoom: 16 }
+      ).addTo(group);
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, maxNativeZoom: 16 }
+      ).addTo(group);
+    } else if (activeLayer === 'terrain') {
+      primaryLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18 }
+      ).addTo(group);
+    } else if (activeLayer === 'hybrid') {
+      primaryLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18 }
+      ).addTo(group);
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, opacity: 0.9 }
+      ).addTo(group);
+    } else {
+      primaryLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18 }
+      ).addTo(group);
+    }
+
+    const markReady = () => setTilesReady(true);
+    primaryLayer.once('load', markReady);
+    // Safety fallback timer so preview always reveals cleanly even on slow tiles
+    const timer = window.setTimeout(markReady, 1400);
+
+    return () => {
+      window.clearTimeout(timer);
+      primaryLayer.off('load', markReady);
+    };
+  }, [activeLayer]);
+
+  // 3. Plot user beacon, shelter H marker, walking route polyline, and auto-fit bounds
   useEffect(() => {
     const map = mapRef.current;
-    if (mapState !== 'ready' || !map) return;
+    const group = overlaysGroupRef.current;
+    if (!map || !group) return;
 
     let cancelled = false;
-    const cleanups: (() => void)[] = [];
-    const hasAdvanced = Boolean(google.maps.marker?.AdvancedMarkerElement);
+    group.clearLayers();
 
-    // 1. User marker
-    if (hasAdvanced) {
-      try {
-        const userMarker = new google.maps.marker.AdvancedMarkerElement({
-          map,
-          position: userPos,
-          content: createUserDotElement(),
-          zIndex: 10
-        });
-        cleanups.push(() => {
-          userMarker.map = null;
-        });
-      } catch {
-        const classicUser = new google.maps.Marker({ map, position: userPos, zIndex: 10 });
-        cleanups.push(() => classicUser.setMap(null));
-      }
-    } else {
-      const classicUser = new google.maps.Marker({ map, position: userPos, zIndex: 10 });
-      cleanups.push(() => classicUser.setMap(null));
-    }
+    const userIcon = L.divIcon({
+      className: 'terra-leaflet-icon-host',
+      html: `
+        <div class="terra-user-pin">
+          <div class="terra-user-pin__dot-wrap">
+            <span class="terra-user-pin__pulse"></span>
+            <span class="terra-user-pin__dot"></span>
+          </div>
+        </div>
+      `,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0]
+    });
 
-    // 2. Nearest shelter marker
-    if (hasAdvanced) {
-      try {
-        const shelterMarker = new google.maps.marker.AdvancedMarkerElement({
-          map,
-          position: shelterPos,
-          content: createShelterBadgeElement(),
-          zIndex: 15
-        });
-        cleanups.push(() => {
-          shelterMarker.map = null;
-        });
-      } catch {
-        const classicShelter = new google.maps.Marker({ map, position: shelterPos, zIndex: 15 });
-        cleanups.push(() => classicShelter.setMap(null));
-      }
-    } else {
-      const classicShelter = new google.maps.Marker({ map, position: shelterPos, zIndex: 15 });
-      cleanups.push(() => classicShelter.setMap(null));
-    }
+    const shelterIcon = L.divIcon({
+      className: 'terra-leaflet-icon-host',
+      html: `
+        <div class="terra-shelter-pin terra-shelter-pin--compact">
+          <span class="terra-shelter-pin__badge">H</span>
+        </div>
+      `,
+      iconSize: [0, 0],
+      iconAnchor: [0, 14]
+    });
 
-    // 3. Fit bounds around user + shelter + route points
-    const fitToPoints = (pts: { lat: number; lng: number }[]) => {
+    L.marker([userPos.lat, userPos.lng], { icon: userIcon, interactive: false, zIndexOffset: 200 }).addTo(group);
+    L.marker([shelterPos.lat, shelterPos.lng], { icon: shelterIcon, interactive: false, zIndexOffset: 300 }).addTo(group);
+
+    const fitPoints = (pts: [number, number][]) => {
       if (cancelled || !mapRef.current) return;
-      const bounds = new google.maps.LatLngBounds();
-      pts.forEach(p => bounds.extend(p));
-      mapRef.current.fitBounds(bounds, { top: 28, right: 36, bottom: 44, left: 36 });
-      const idleListener = google.maps.event.addListenerOnce(mapRef.current, 'idle', () => {
-        const currentZoom = mapRef.current?.getZoom();
-        if (typeof currentZoom === 'number' && currentZoom > 16) {
-          mapRef.current?.setZoom(16);
-        }
+      const bounds = L.latLngBounds(pts);
+      mapRef.current.fitBounds(bounds, {
+        paddingTopLeft: [34, 24],
+        paddingBottomRight: [34, 44],
+        maxZoom: 16,
+        animate: false
       });
-      cleanups.push(() => google.maps.event.removeListener(idleListener));
     };
 
-    fitToPoints([userPos, shelterPos]);
+    fitPoints([
+      [userPos.lat, userPos.lng],
+      [shelterPos.lat, shelterPos.lng]
+    ]);
 
-    // 4. Draw route polyline (using cached route or fetching & caching)
     const routeColor = getCssVar('--map-route') || getCssVar('--safe-accent');
-    let polyline: google.maps.Polyline | null = null;
     const originKey = `${userPos.lat.toFixed(4)},${userPos.lng.toFixed(4)}`;
 
-    const drawRoute = (path: { lat: number; lng: number }[]) => {
-      if (cancelled || !mapRef.current) return;
-      polyline = new google.maps.Polyline({
-        map: mapRef.current,
-        path,
-        strokeColor: routeColor,
-        strokeWeight: 4.5,
-        strokeOpacity: 0.92
-      });
-      fitToPoints([userPos, shelterPos, ...path]);
+    const drawPath = (path: { lat: number; lng: number }[]) => {
+      if (cancelled || !overlaysGroupRef.current) return;
+      const latLngs: [number, number][] = path.map(p => [p.lat, p.lng]);
+      L.polyline(latLngs, {
+        color: routeColor,
+        weight: 4.5,
+        opacity: 0.92,
+        dashArray: '7 5',
+        lineCap: 'round',
+        interactive: false
+      }).addTo(overlaysGroupRef.current);
+      fitPoints([[userPos.lat, userPos.lng], [shelterPos.lat, shelterPos.lng], ...latLngs]);
     };
 
-    if (cachedRoute && cachedRoute.shelterId === nearestShelter.id && cachedRoute.originKey === originKey && cachedRoute.path.length >= 2) {
-      drawRoute(cachedRoute.path);
+    if (
+      cachedRoute &&
+      cachedRoute.shelterId === nearestShelter.id &&
+      cachedRoute.originKey === originKey &&
+      cachedRoute.path.length >= 2
+    ) {
+      drawPath(cachedRoute.path);
     } else {
-      fetchWalkRoute(userPos, shelterPos)
-        .then(r => {
-          if (cancelled) return;
-          drawRoute(r.path);
-          onRouteResolved({
-            shelterId: nearestShelter.id,
-            originKey,
-            meters: r.meters,
-            distanceKm: r.distanceKm,
-            walkMinutes: r.walkMinutes,
-            driveMinutes: r.driveMinutes,
-            path: r.path,
-            isRoadRoute: r.isRoadRoute
-          });
-        })
-        .catch(() => {
-          // Still cleanly framed with markers
+      fetchOsrmWalkRoute(userPos, shelterPos).then(r => {
+        if (cancelled) return;
+        drawPath(r.path);
+        onRouteResolved({
+          shelterId: nearestShelter.id,
+          originKey,
+          meters: r.meters,
+          distanceKm: r.distanceKm,
+          walkMinutes: r.walkMinutes,
+          driveMinutes: r.driveMinutes,
+          path: r.path,
+          isRoadRoute: r.isRoadRoute
         });
+      });
     }
 
     return () => {
       cancelled = true;
-      polyline?.setMap(null);
-      cleanups.forEach(fn => fn());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    mapState,
     scenario.id,
     scenario.lat,
     scenario.lon,
@@ -257,28 +260,20 @@ export const DashboardMapPreview: React.FC<DashboardMapPreviewProps> = ({
 
   return (
     <div className="radar-viewport radar-viewport--live">
-      {/* Real non-interactive live Google Map canvas (pointer-events: none prevents scroll trapping) */}
+      {/* Real non-interactive live map canvas (pointer-events: none prevents scroll trapping) */}
       <div
         ref={hostRef}
-        className="radar-map-canvas"
+        className="radar-map-canvas terra-leaflet-map"
         aria-hidden="true"
       />
 
-      {/* Graceful themed skeleton loader while initializing or when offline (NO cartoon SVG grid) */}
-      {mapState !== 'ready' && (
+      {/* Graceful themed skeleton pulse while tiles load (NO fake SVG grid) */}
+      {!tilesReady && (
         <div className="radar-map-skeleton" aria-hidden="true">
           <div className="radar-map-skeleton__pulse" />
           <div className="radar-map-skeleton__label">
-            <Compass size={15} className={mapState === 'loading' ? 'spin-icon' : ''} />
-            <span>
-              {mapState === 'loading'
-                ? bm
-                  ? 'Memuatkan peta langsung…'
-                  : 'Loading live map preview…'
-                : bm
-                  ? 'Peta luar talian — ketik untuk buka butiran PPS'
-                  : 'Offline preview — tap to open shelter map'}
-            </span>
+            <Compass size={14} className="spin-icon" />
+            <span>{bm ? 'Memuatkan peta langsung…' : 'Loading live map preview…'}</span>
           </div>
         </div>
       )}

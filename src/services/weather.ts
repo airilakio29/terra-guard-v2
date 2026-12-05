@@ -32,8 +32,121 @@ export async function detectIpLocation(): Promise<{ lat: number; lon: number; pl
       }
     }
   } catch {
+    // try fallback IP geolocation provider
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const lat = Number(data.latitude);
+      const lon = Number(data.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const country = data.country || 'Malaysia';
+        return {
+          lat,
+          lon,
+          placeName: data.city || data.region || country,
+          region: data.region ? `${data.region}, ${country}` : country
+        };
+      }
+    }
+  } catch {
     // ignore
   }
+  return null;
+}
+
+/**
+ * Reverse-geocodes GPS coordinates into a real local place name & state/country
+ * without requiring any paid API key (BigDataCloud client API -> OpenStreetMap Nominatim).
+ */
+export async function reverseGeocode(
+  lat: number,
+  lon: number,
+  lang: 'en' | 'bm' = 'en'
+): Promise<{ placeName: string; districtArea: string } | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const locLang = lang === 'bm' ? 'ms' : 'en';
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=${locLang}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const country = (data.countryName || 'Malaysia').trim();
+      const state = (data.principalSubdivision || '').trim();
+      const city = (data.city || '').trim();
+      const locality = (data.locality || '').trim();
+      const primary =
+        (locality && locality !== country && !/^\d+$/.test(locality) ? locality : '') ||
+        (city && city !== country ? city : '') ||
+        state;
+      if (primary) {
+        const areaParts: string[] = [];
+        if (city && city.toLowerCase() !== primary.toLowerCase()) {
+          areaParts.push(city);
+        }
+        if (state && state.toLowerCase() !== primary.toLowerCase() && !areaParts.some(p => p.toLowerCase() === state.toLowerCase())) {
+          areaParts.push(state);
+        }
+        if (country && !areaParts.some(p => p.toLowerCase() === country.toLowerCase())) {
+          areaParts.push(country);
+        }
+        return {
+          placeName: primary,
+          districtArea: areaParts.length > 0 ? areaParts.join(', ') : country
+        };
+      }
+    }
+  } catch {
+    // fall through to Nominatim
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=14&addressdetails=1&accept-language=${lang === 'bm' ? 'ms,en' : 'en'}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address || {};
+      const primary =
+        addr.suburb ||
+        addr.neighbourhood ||
+        addr.town ||
+        addr.city ||
+        addr.village ||
+        addr.municipality ||
+        addr.county ||
+        addr.state ||
+        '';
+      const state = addr.state || addr.region || '';
+      const country = addr.country || 'Malaysia';
+      if (primary) {
+        const areaParts = [
+          state && state.toLowerCase() !== String(primary).toLowerCase() ? state : '',
+          country
+        ].filter(Boolean);
+        return {
+          placeName: String(primary).trim(),
+          districtArea: areaParts.join(', ') || country
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   return null;
 }
 
@@ -196,8 +309,9 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
   const owmLang = lang === 'bm' ? 'ms' : 'en';
   const q = `lat=${lat}&lon=${lon}&units=metric&lang=${owmLang}&appid=${API_KEY}`;
 
-  // Run official Malaysian DOE APIMS in parallel with weather and flood models
+  // Run official Malaysian DOE APIMS & reverse geocoding in parallel with weather and flood models
   const apimsPromise = fetchDoeApimsTelemetry(lat, lon).catch(() => null);
+  const reverseGeoPromise = reverseGeocode(lat, lon, lang).catch(() => null);
 
   const googleAirPromise = resolveGoogleMapsKey()
     .then(gKey =>
@@ -214,8 +328,8 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
     )
     .catch(() => null);
 
-  let placeName = 'Ipoh';
-  let districtArea = 'Perak, Malaysia';
+  let placeName = '';
+  let districtArea = '';
   let description = lang === 'bm' ? 'Mendung' : 'Cloudy';
   let icon = '04d';
   let conditionId = 804;
@@ -233,20 +347,23 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
 
   let floodRes: Response | null = null;
   let apimsRes: Awaited<ReturnType<typeof fetchDoeApimsTelemetry>> | null = null;
+  let reverseGeoRes: Awaited<ReturnType<typeof reverseGeocode>> | null = null;
 
   if (API_KEY) {
-    const [curRes, fcRes, _googleAirRes, airRes, geoRes, floodResp, apimsResp] = await Promise.all([
+    const [curRes, fcRes, _googleAirRes, airRes, geoRes, floodResp, apimsResp, revGeoResp] = await Promise.all([
       fetch(`${BASE}/data/2.5/weather?${q}`).catch(() => null),
       fetch(`${BASE}/data/2.5/forecast?${q}&cnt=8`).catch(() => null),
       googleAirPromise,
       fetch(`${BASE}/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${API_KEY}`).catch(() => null),
       fetch(`${BASE}/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${API_KEY}`).catch(() => null),
       fetch(`https://flood-api.open-meteo.com/v1/flood?latitude=${lat}&longitude=${lon}&daily=river_discharge,river_discharge_mean&past_days=1&forecast_days=3`).catch(() => null),
-      apimsPromise
+      apimsPromise,
+      reverseGeoPromise
     ]);
 
     floodRes = floodResp;
     apimsRes = apimsResp;
+    reverseGeoRes = revGeoResp;
 
     if (curRes && curRes.ok && fcRes && fcRes.ok) {
       const cur: OwmCurrent = await curRes.json();
@@ -301,14 +418,16 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
   } else {
     // Graceful Open-Meteo fallback for zero-config live operation
     const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation,temperature_2m&forecast_days=2`;
-    const [mRes, floodResp, apimsResp] = await Promise.all([
+    const [mRes, floodResp, apimsResp, revGeoResp] = await Promise.all([
       fetch(meteoUrl).catch(() => null),
       fetch(`https://flood-api.open-meteo.com/v1/flood?latitude=${lat}&longitude=${lon}&daily=river_discharge,river_discharge_mean&past_days=1&forecast_days=3`).catch(() => null),
-      apimsPromise
+      apimsPromise,
+      reverseGeoPromise
     ]);
 
     floodRes = floodResp;
     apimsRes = apimsResp;
+    reverseGeoRes = revGeoResp;
 
     if (mRes && mRes.ok) {
       try {
@@ -365,6 +484,12 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
     }
   }
 
+  // Apply reverse-geocoded place name whenever OpenWeather didn't provide one
+  if (reverseGeoRes) {
+    if (!placeName) placeName = reverseGeoRes.placeName;
+    if (!districtArea) districtArea = reverseGeoRes.districtArea;
+  }
+
   // Bind official Malaysian DOE APIMS data
   let ipuIndex = 52;
   let ipuCategory: IpuCategory = 'moderate';
@@ -385,8 +510,11 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
     stationState = s.stateName;
     stationUpdatedMs = s.datetimeMs;
     ipuDataSource = apimsRes.source;
-    if (placeName === 'Malaysia' && s.stationLocation) {
+    if ((!placeName || placeName === 'Malaysia') && s.stationLocation) {
       placeName = s.stationLocation;
+    }
+    if (!districtArea && s.stateName) {
+      districtArea = `${s.stateName}, Malaysia`;
     }
   } else {
     const fallbackCalc = calculateMalaysianIpu(pm25, pm10);
@@ -394,6 +522,14 @@ export async function fetchLiveWeather(lat: number, lon: number, lang: 'en' | 'b
     ipuCategory = fallbackCalc.ipuCategory;
     dominantPollutant = fallbackCalc.dominantPollutant;
     ipuDataSource = 'cached-doe-apims';
+  }
+
+  // Final safety fallback if completely offline and no geocoder/station resolved
+  if (!placeName) {
+    placeName = lang === 'bm' ? 'Lokasi Semasa' : 'Current Location';
+  }
+  if (!districtArea) {
+    districtArea = `${lat.toFixed(3)}°N, ${lon.toFixed(3)}°E`;
   }
 
   // Parse River Flood Discharge (Open-Meteo GloFAS)
