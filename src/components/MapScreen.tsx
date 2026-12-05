@@ -112,7 +112,7 @@ export const MapScreen: React.FC = () => {
   );
 
   const handleMapCanvasTap = useCallback(() => {
-    setSheetSnap(prev => (prev === 'expanded' ? 'half' : prev));
+    setSheetSnap(prev => (prev === 'full' ? 'half' : prev));
   }, []);
 
   const handleZoomIn = () => {
@@ -151,7 +151,7 @@ export const MapScreen: React.FC = () => {
 
   const handleToggleChevron = () => {
     if (sheetSnap === 'peek') setSheetSnap('half');
-    else if (sheetSnap === 'half') setSheetSnap('expanded');
+    else if (sheetSnap === 'half') setSheetSnap('full');
     else setSheetSnap('half');
   };
 
@@ -383,10 +383,10 @@ export const MapScreen: React.FC = () => {
                     type="button"
                     className="shelter-sheet-toggle-btn"
                     onClick={handleToggleChevron}
-                    title={sheetSnap === 'expanded' ? 'Collapse Shelter Details' : 'Expand Shelter Details'}
-                    aria-label={sheetSnap === 'expanded' ? 'Collapse Shelter Details' : 'Expand Shelter Details'}
+                    title={sheetSnap === 'full' ? 'Collapse Shelter Details' : 'Expand Shelter Details'}
+                    aria-label={sheetSnap === 'full' ? 'Collapse Shelter Details' : 'Expand Shelter Details'}
                   >
-                    {sheetSnap === 'expanded' ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+                    {sheetSnap === 'full' ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
                   </button>
                 </div>
 
