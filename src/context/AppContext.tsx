@@ -8,10 +8,9 @@ import {
   askSafetyAiStreaming, 
   prefetchTriageCache, 
   buildLocalFallbackReply,
-  hasGeminiKey,
   detectQueryLanguage
 } from '../services/safetyAi';
-import { buildHumaneSafetyReply, detectDetailedIntent, INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
+import { detectDetailedIntent, INITIAL_FOLLOW_UP_CHIPS } from '../data/triageProtocols';
 import { type ResolvedShelterRoute, toLatLng } from '../data/geo';
 import { fetchWalkRoute } from '../services/googleMaps';
 
@@ -687,10 +686,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setMessages(prev => [...prev, userMsg]);
 
+    const resolvedRoute = selectedShelter ? shelterRoutes[selectedShelter.id] ?? null : null;
     const ctx = {
       language,
       scenario: currentScenario,
       selectedShelter,
+      resolvedRoute,
       weather,
       userLocation: activeCoords
     };
@@ -700,54 +701,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const locName = currentScenario.locationName || 'Ipoh';
     const effectiveLang = detectQueryLanguage(trimmed, language);
     const detectedIntent = detectDetailedIntent(trimmed);
-    const isCasualTurn = detectedIntent === 'greeting' || detectedIntent === 'gratitude' || detectedIntent === 'identity';
+    const isCasualTurn =
+      detectedIntent === 'greeting' ||
+      detectedIntent === 'ping' ||
+      detectedIntent === 'gratitude' ||
+      detectedIntent === 'identity';
 
     setThinkingStatusText(
       isCasualTurn
-        ? (effectiveLang === 'bm' ? `Menyemak status semasa ${locName}...` : `Checking ${locName} live status...`)
-        : (effectiveLang === 'bm'
-            ? `Menyemak amaran & protokol keselamatan ${locName}...`
-            : `Checking ${locName} advisory & safety protocols...`)
+        ? effectiveLang === 'bm'
+          ? `Menyemak data langsung ${locName}…`
+          : `Checking live ${locName} data…`
+        : effectiveLang === 'bm'
+          ? `Menyemak amaran & protokol keselamatan ${locName}…`
+          : `Checking ${locName} advisory & safety protocols…`
     );
     setIsAiThinking(true);
 
     const streamId = `a-${Date.now()}`;
+    const minThinkDelay = new Promise(r => setTimeout(r, isCasualTurn ? 360 : 520));
 
-    // Realistic thinking state (420ms for casual turns, 650ms for safety protocols)
-    await new Promise(r => setTimeout(r, isCasualTurn ? 420 : 650));
-    setIsAiThinking(false);
+    try {
+      // 2. Always query secure /api/chat (Gemini -> Groq) first, with seamless offline fallback
+      const [reply] = await Promise.all([
+        askSafetyAiStreaming(
+          trimmed,
+          ctx,
+          messages.map(m => ({ sender: m.sender, text: m.text })),
+          {
+            onFirstSentence: firstSentence => {
+              if (isSpeaking) {
+                speakText(firstSentence);
+              }
+            }
+          }
+        ),
+        minThinkDelay
+      ]);
 
-    // 2. Decide whether to use real Gemini model or local humane engine
-    const isOnlineWithGemini = hasGeminiKey() && navigator.onLine;
+      setIsAiThinking(false);
 
-    // Add streaming placeholder bubble
-    const placeholderMsg: ChatMessage = {
-      id: streamId,
-      sender: 'assistant',
-      text: '',
-      isStreaming: true,
-      timestamp: formatNow()
-    };
-    setMessages(prev => [...prev, placeholderMsg]);
+      // 3. Smooth word-by-word streaming typewriter with Skip support
+      const fullText = (reply.humaneText || reply.title).trim();
+      const placeholderMsg: ChatMessage = {
+        id: streamId,
+        sender: 'assistant',
+        text: '',
+        source: reply.source,
+        aiProvider: reply.aiProvider,
+        isStreaming: true,
+        timestamp: formatNow()
+      };
+      setMessages(prev => [...prev, placeholderMsg]);
 
-    if (!isOnlineWithGemini) {
-      // Offline / Demo Mode: realistic word-by-word streaming typewriter
-      const humane = buildHumaneSafetyReply(trimmed, effectiveLang, currentScenario, selectedShelter, weather);
-      const fullText = humane.humaneText;
       const chunks = fullText.split(/(\s+)/);
       let accumulated = '';
-
       for (let i = 0; i < chunks.length; i++) {
         if (streamingSkipRequestedRef.current) {
           accumulated = fullText;
           break;
         }
         accumulated += chunks[i];
-        if (i % 2 === 0 || i === chunks.length - 1) {
+        if (i % 3 === 0 || i === chunks.length - 1) {
           setMessages(prev =>
             prev.map(m => (m.id === streamId ? { ...m, text: accumulated } : m))
           );
-          await new Promise(r => setTimeout(r, 22));
+          await new Promise(r => setTimeout(r, 18));
         }
       }
 
@@ -755,58 +774,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: streamId,
         sender: 'assistant',
         text: fullText,
-        authority: humane.authority,
-        actionPills: humane.actionPills,
-        followUps: humane.followUps,
-        source: 'offline',
-        isStreaming: false,
-        timestamp: formatNow(),
-        verificationSummary: humane.authority,
-        steps: [fullText],
-        suggestions: humane.followUps.map(f => f.prompt)
-      };
-
-      setMessages(prev => prev.map(m => (m.id === streamId ? finalMsg : m)));
-      setActiveFollowUpChips(humane.followUps);
-      playChime();
-      return;
-    }
-
-    // 3. Live Gemini Model Mode: stream SSE tokens
-    try {
-      const reply = await askSafetyAiStreaming(
-        trimmed,
-        ctx,
-        messages.map(m => ({ sender: m.sender, text: m.text })),
-        {
-          onChunk: (_chunk, accumulated) => {
-            if (streamingSkipRequestedRef.current) return;
-            setMessages(prev =>
-              prev.map(m => (m.id === streamId ? { ...m, text: accumulated } : m))
-            );
-          },
-          onFirstSentence: (firstSentence) => {
-            if (isSpeaking) {
-              speakText(firstSentence);
-            }
-          }
-        }
-      );
-
-      const finalMsg: ChatMessage = {
-        id: streamId,
-        sender: 'assistant',
-        text: reply.humaneText || reply.title,
         authority: reply.authority,
         actionPills: reply.actionPills,
         followUps: reply.followUps,
         source: reply.source,
+        aiProvider: reply.aiProvider,
         canRetry: reply.canRetry,
         retryPrompt: reply.retryPrompt,
         isStreaming: false,
         timestamp: formatNow(),
         verificationSummary: reply.authority,
-        steps: [reply.humaneText || reply.title],
+        steps: [fullText],
         suggestions: reply.followUps?.map(f => f.prompt) || []
       };
 
@@ -816,6 +794,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       playChime();
     } catch {
+      setIsAiThinking(false);
       const fallback = buildLocalFallbackReply(trimmed, ctx, false);
       const fallbackMsg: ChatMessage = {
         id: streamId,
@@ -825,6 +804,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actionPills: fallback.actionPills,
         followUps: fallback.followUps,
         source: 'offline',
+        aiProvider: 'offline',
         hotlines: fallback.hotlines,
         canRetry: true,
         retryPrompt: trimmed,
@@ -834,7 +814,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         steps: [fallback.humaneText],
         suggestions: fallback.followUps?.map(f => f.prompt) || []
       };
-      setMessages(prev => prev.map(m => (m.id === streamId ? fallbackMsg : m)));
+      setMessages(prev => {
+        const exists = prev.some(m => m.id === streamId);
+        return exists ? prev.map(m => (m.id === streamId ? fallbackMsg : m)) : [...prev, fallbackMsg];
+      });
       if (fallback.followUps && fallback.followUps.length > 0) {
         setActiveFollowUpChips(fallback.followUps);
       }

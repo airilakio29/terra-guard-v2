@@ -139,7 +139,8 @@ export interface ChatMessage {
   sourcesChecked?: string[];
   steps?: string[];
   suggestions?: string[];
-  source?: 'gemini' | 'offline';
+  source?: 'live' | 'gemini' | 'offline';
+  aiProvider?: 'gemini' | 'groq' | 'offline';
   isStreaming?: boolean;
   authority?: string;
   actionPills?: ChatActionPill[];

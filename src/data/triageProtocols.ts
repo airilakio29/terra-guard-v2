@@ -1,11 +1,13 @@
 import type { Language, ScenarioData, ShelterInfo, LiveWeather, ChatActionPill, ChatFollowUp } from '../types';
+import { getShelterMetrics, type ResolvedShelterRoute } from './geo';
 
 export interface HumaneReplyData {
   humaneText: string;
   authority: string;
   actionPills: ChatActionPill[];
   followUps: ChatFollowUp[];
-  source: 'gemini' | 'offline';
+  source: 'live' | 'gemini' | 'offline';
+  aiProvider?: 'gemini' | 'groq' | 'offline';
   hotlines?: { name: string; number: string; purposeEn: string; purposeBm: string }[];
   canRetry?: boolean;
   retryPrompt?: string;
@@ -42,8 +44,10 @@ export const INITIAL_FOLLOW_UP_CHIPS: { en: ChatFollowUp[]; bm: ChatFollowUp[] }
 
 export type SafetyIntent =
   | 'greeting'
+  | 'ping'
   | 'gratitude'
   | 'identity'
+  | 'stranded'
   | 'weather'
   | 'haze'
   | 'power'
@@ -66,26 +70,60 @@ export type SafetyIntent =
 
 export function detectDetailedIntent(text: string): SafetyIntent {
   const lower = text.toLowerCase().trim().replace(/[?!.,]+$/g, '').trim();
+  const wordCount = lower.split(/\s+/).filter(Boolean).length;
 
-  // 1. Casual Greetings (exact or short greeting phrases)
+  // 1. Test / Ping / Connection check ("test", "testing", "test 123", "ping", "are you there")
   if (
-    /^(hi+|hello+|hey+|hai+|helo+|yo+|salam|assalamualaikum|selamat\s+(pagi|petang|malam|sejahtera)|good\s+(morning|afternoon|evening|day)|morning|evening|apa\s+khabar|how\s+are\s+you|hi\s+there|hello\s+there|hey\s+terra|hi\s+terra)$/i.test(lower)
+    /^(test(ing)?(\s+\d+|\s+chat|\s+ai|\s+bot)?|ping|check|cek|cuba(\s+cuba)?|are\s+you\s+(there|working|online|alive)|can\s+you\s+hear\s+me|ada\s+orang\s+ke|hello\s+test)$/i.test(
+      lower
+    )
+  ) {
+    return 'ping';
+  }
+
+  // 2. Casual Greetings (word-boundary tolerant: "Hello Terra Guard", "hi there", "salam bro", "hey!")
+  const hasSafetyKeyword =
+    /\b(flood|banjir|shelter|pps|power|elektrik|suis|breaker|drive|pandu|car|kereta|pack|kemas|bag|beg|weather|cuaca|rain|hujan|haze|jerebu|ipu|stuck|stranded|terkandas|trapped|terperangkap|sos|999|994|bomba|tnb|emergency|kecemasan|help\s+me|tolong)\b/i.test(
+      lower
+    );
+  if (
+    !hasSafetyKeyword &&
+    wordCount <= 8 &&
+    /\b(hi+|hello+|hey+|hai+|helo+|yo+|salam|assalamualaikum|selamat\s+(pagi|petang|malam|sejahtera)|good\s+(morning|afternoon|evening|day)|morning|evening|apa\s+khabar|how\s+are\s+you)\b/i.test(
+      lower
+    )
   ) {
     return 'greeting';
   }
 
-  // 2. Gratitude / Closing / Short Acknowledgement
+  // 3. Gratitude / Closing / Short Acknowledgement
   if (
-    /^(thanks|thank\s+you(\s+so\s+much|\s+very\s+much)?|terima\s+kasih(\s+banyak)?|tq|ty|thx|ok|okay|noted|baik|baiklah|faham|got\s+it|alright|understood|bye|goodbye|jumpa\s+lagi|great|awesome|nice|cool|good\s+info)$/i.test(lower)
+    !hasSafetyKeyword &&
+    wordCount <= 8 &&
+    /\b(thanks|thank\s+you|terima\s+kasih|tq|ty|thx|ok|okay|noted|baik|baiklah|faham|got\s+it|alright|understood|bye|goodbye|jumpa\s+lagi|great|awesome|nice|cool|good\s+info)\b/i.test(
+      lower
+    )
   ) {
     return 'gratitude';
   }
 
-  // 3. Bot Identity / Capabilities
+  // 4. Bot Identity / Capabilities
   if (
-    /(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|siapa\s+(awak|anda|kamu)|apa\s+fungsi\s+(awak|anda)|apa\s+yang\s+(awak|anda)\s+boleh\s+buat)/i.test(lower)
+    /(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|siapa\s+(awak|anda|kamu)|apa\s+fungsi\s+(awak|anda)|apa\s+yang\s+(awak|anda)\s+boleh\s+buat)/i.test(
+      lower
+    )
   ) {
     return 'identity';
+  }
+
+  // 5. Stranded / Stuck with family or in a specific area (e.g., "I'm stuck near Seri Iskandar with my family")
+  if (
+    /\b(stuck|stranded|terkandas|sangku?t|cannot\s+get\s+out|tak\s+boleh\s+keluar|with\s+my\s+family|dengan\s+keluarga)\b/i.test(
+      lower
+    ) &&
+    !/\b(car|kereta|engine|enjin)\b/i.test(lower)
+  ) {
+    return 'stranded';
   }
 
   // 4. Wet fuse box / floor near breaker is wet
@@ -225,7 +263,8 @@ export function buildHumaneSafetyReply(
   lang: Language,
   scenario: ScenarioData,
   selectedShelter: ShelterInfo,
-  weather: LiveWeather | null
+  weather: LiveWeather | null,
+  resolvedRoute?: ResolvedShelterRoute | null
 ): HumaneReplyData {
   const isBm = lang === 'bm';
   const intent = detectDetailedIntent(userText);
@@ -255,11 +294,70 @@ export function buildHumaneSafetyReply(
       ? (isBm ? 'Amaran Berjaga-jaga' : 'Advisory Alert')
       : (isBm ? 'Keadaan Selamat' : 'Safe Condition');
 
+  // Unified shelter metrics (identical to Live Map & Dashboard Preview)
+  const unifiedShelter = getShelterMetrics(selectedShelter, resolvedRoute);
   const shelterName = isBm && selectedShelter.nameBm ? selectedShelter.nameBm : selectedShelter.name;
-  const shelterDist = selectedShelter.distanceKm;
-  const shelterWalk = selectedShelter.walkMinutes;
+  const shelterDist = unifiedShelter.distanceKm;
+  const shelterWalk = unifiedShelter.walkMinutes;
+  const shelterDrive = unifiedShelter.driveMinutes;
 
   switch (intent) {
+    case 'ping': {
+      const humaneText = isBm
+        ? `Hai! Saya aktif dan menerima mesej anda dengan jelas. Terra Guard AI kini memantau telemetri semasa bagi **${locName}** (**${alertStatus}**, ${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\nTanya sahaja saya tentang cuaca, pusat pemindahan terdekat (${shelterName}, ${shelterDist} km), atau sebarang panduan keselamatan bencana.`
+        : `Loud and clear! Terra Guard AI is online and actively monitoring **${locName}** (**${alertStatus}**, ${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\nAsk me anything about live weather, your nearest shelter (${shelterName}, ${shelterDist} km away), or flood and electrical safety.`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Telemetri Langsung Terra Guard Perak' : 'Terra Guard Perak Live Telemetry',
+        actionPills: [],
+        followUps: INITIAL_FOLLOW_UP_CHIPS[lang],
+        source: 'offline',
+        title: isBm ? 'Sambungan Aktif' : 'Connection Active',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
+    case 'stranded': {
+      const humaneText = isBm
+        ? `Bertenang — keselamatan anda dan keluarga adalah keutamaan nombor satu sekarang. Jangan cuba meredah air banjir yang mengalir deras.\n\n` +
+          `• **Bergerak ke tempat tinggi & selamat:** Pastikan semua ahli keluarga (terutamanya kanak-kanak dan warga emas) berada di kawasan kering, tingkat atas, atau bangunan tinggi yang kukuh.\n` +
+          `• **Pusat Pemindahan (PPS) Terdekat:** Jika laluan darat selamat dan kering, PPS terdekat yang direkodkan ialah **${shelterName}** (${shelterDist} km, ~${shelterWalk} min berjalan kaki).\n` +
+          `• **Jika jalan terputus atau air naik:** Hubungi **Bomba (994)** atau **MERS 999** segera, dan buka tab **SOS** untuk menyalin serta berkongsi koordinat GPS tepat anda kepada pasukan penyelamat.\n\n` +
+          `Adakah anda dan keluarga kini berada di dalam bangunan yang selamat, atau terperangkap di tepi jalan / kenderaan?`
+        : `Stay calm — keeping you and your family safe comes first. Do not attempt to wade or drive through moving floodwater.\n\n` +
+          `• **Move to high, dry ground immediately:** Keep everyone together inside a sturdy upper floor or elevated structure away from drains and power poles.\n` +
+          `• **Nearest Designated Shelter (PPS):** If roads remain dry and passable, your closest open relief center is **${shelterName}** (${shelterDist} km away, ~${shelterWalk} min walk).\n` +
+          `• **If roads are cut off or water is rising:** Call **Bomba (994)** or **MERS 999** right away, and tap **Open Emergency SOS** below to lock and share your exact GPS coordinates with rescue teams.\n\n` +
+          `Are you and your family currently safe inside a building, or stranded along a flooded road?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Protokol Penyelamatan NADMA & Bomba' : 'Verified NADMA & Bomba Rescue Protocol',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi Bomba (994)' : 'Call Bomba (994)', type: 'call', payload: '994' },
+          { label: isBm ? `Navigasi ke ${shelterName} (${shelterDist} km)` : `Navigate to ${shelterName} (${shelterDist} km)`, type: 'map', payload: selectedShelter.id }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-signal', label: 'Cara beri isyarat penyelamat', prompt: 'Bagaimana cara beri isyarat kepada pasukan penyelamat?' },
+              { id: 'f-pack', label: 'Barang penting perlu dibawa', prompt: 'Apa yang patut saya kemas sekarang?' },
+              { id: 'f-power', label: 'Perlukah tutup suis elektrik?', prompt: 'Perlukah saya tutup suis utama elektrik?' }
+            ]
+          : [
+              { id: 'f-signal', label: 'How to signal rescue teams?', prompt: 'How to signal rescue teams?' },
+              { id: 'f-pack', label: 'Essential items to grab', prompt: 'What should I pack right now?' },
+              { id: 'f-power', label: 'Should I cut power now?', prompt: 'Should I cut power now?' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Panduan Segera Mangsa Terkandas' : 'Immediate Stranded Family Guidance',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
     case 'greeting': {
       if (riskLevel === 'safe') {
         const humaneText = isBm
@@ -752,13 +850,13 @@ export function buildHumaneSafetyReply(
 
       const humaneText = isBm
         ? `Pusat Pemindahan Sementara (PPS) rasmi dan terdekat untuk kawasan **${locName}** ialah **${shelterName}**:\n\n` +
-          `• **Jarak & Masa Perjalanan:** ${shelterDist} km dari lokasi anda (~${shelterWalk} minit berjalan kaki atau 3 minit memandu).\n` +
+          `• **Jarak & Masa Perjalanan:** ${shelterDist} km dari lokasi anda (~${shelterWalk} minit berjalan kaki atau ~${shelterDrive} minit memandu jika jalan selamat).\n` +
           `• **Kapasiti & Status:** ${shelterCap} penghuni berdaftar (Status: **DIBUKA** & sedia menerima penduduk).\n` +
           `• **Kemudahan Tersedia:** Makanan panas, air minuman bersih, ruang tidur, pos pemeriksaan kesihatan, dan punca kuasa pengecasan.\n` +
           `• **Alamat & Talian:** ${shelterAddr} (Tel: ${shelterPhone}).\n\n` +
           `Klik butang peta di bawah untuk melihat laluan selamat yang mengelakkan kawasan berisiko banjir.`
         : `Your nearest verified evacuation shelter (PPS) for **${locName}** is **${shelterName}**:\n\n` +
-          `• **Distance & Travel Time:** ${shelterDist} km away (~${shelterWalk} min walk, or 3 min drive via clear roads).\n` +
+          `• **Distance & Travel Time:** ${shelterDist} km away (~${shelterWalk} min walk, or ~${shelterDrive} min drive via clear roads).\n` +
           `• **Capacity & Status:** ${shelterCap} registered evacuees (Status: **OPEN** with available space).\n` +
           `• **Amenities Available:** Hot meals, clean drinking water, bedding, medical post, and emergency charging stations.\n` +
           `• **Address & Contact:** ${shelterAddr} (Tel: ${shelterPhone}).\n\n` +
@@ -864,18 +962,19 @@ export function buildHumaneSafetyReply(
 
     case 'unmatched':
     default: {
-      const cleanQuery = userText.trim().slice(0, 60);
       const humaneText = isBm
-        ? `Saya pembantu keselamatan Terra Guard anda bagi kawasan **${locName}** (kini dalam **${alertStatus}**, ${weatherDesc.toLowerCase()}). Saya kurang pasti cara terbaik menjawab *"${cleanQuery}"*, tetapi saya sedia membantu anda dengan perkara berikut:\n\n` +
-          `• **Cuaca & IPU Semasa:** Semak ramalan hujan (${rainForecast}), suhu (${tempVal}), dan kualiti udara (IPU ${ipuVal}).\n` +
-          `• **Pusat Pemindahan (PPS):** Maklumat kapasiti dan arah laluan ke **${shelterName}** (${shelterDist} km).\n` +
-          `• **Panduan Keselamatan:** Cara mematikan suis utama elektrik (DB box), keselamatan memandu ketika banjir, atau senarai beg kecemasan 72 jam.\n\n` +
-          `Pilih salah satu topik di bawah atau tanya soalan keselamatan yang anda perlukan sekarang.`
-        : `I'm your Terra Guard safety assistant for **${locName}** (currently in **${alertStatus}**, ${weatherDesc.toLowerCase()}). I didn't quite catch how to help with *"${cleanQuery}"*, but I can help you right away with:\n\n` +
-          `• **Live Weather & IPU:** Check rainfall forecasts (${rainForecast}), temperature (${tempVal}), and air quality (IPU ${ipuVal}).\n` +
-          `• **Nearest Safe Shelter:** Get capacity details and directions to **${shelterName}** (${shelterDist} km away).\n` +
-          `• **Emergency Protocols:** Step-by-step guidance on main electrical breakers, flood driving safety, or packing a 72-hour emergency kit.\n\n` +
-          `Tap one of the topics below or let me know what you'd like to check.`;
+        ? `Hai! Saya teman keselamatan Terra Guard anda bagi kawasan **${locName}** (kini dalam **${alertStatus}**, ${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
+          `Buat masa ini saya beroperasi dalam mod luar talian berpandu, jadi saya paling pantas membantu anda dengan:\n\n` +
+          `• **Cuaca & IPU Semasa:** Ramalan hujan (${rainForecast}), suhu (${tempVal}), dan bacaan udara (IPU ${ipuVal}).\n` +
+          `• **Pusat Pemindahan (PPS):** Arah dan kapasiti **${shelterName}** (${shelterDist} km, ~${shelterWalk} min berjalan kaki).\n` +
+          `• **Panduan Kecemasan:** Suis elektrik TNB, keselamatan memandu semasa banjir, atau senarai beg 72 jam.\n\n` +
+          `Boleh beritahu saya situasi anda atau pilih topik pantas di bawah?`
+        : `I'm here with you! Right now **${locName}** is in **${alertStatus}** (${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
+          `I'm currently running in local offline safety mode, so I can give you immediate, verified help on:\n\n` +
+          `• **Live Weather & IPU:** Rainfall forecasts (${rainForecast}), temperature (${tempVal}), and DOE air quality (IPU ${ipuVal}).\n` +
+          `• **Nearest Safe Shelter:** Directions & capacity for **${shelterName}** (${shelterDist} km away, ~${shelterWalk} min walk).\n` +
+          `• **Emergency Steps:** TNB main breaker safety, flooded roads, stranded family rescue, or packing a 72-hour Go-Bag.\n\n` +
+          `What's happening around you right now, or which topic would you like to check?`;
 
       const pills: ChatActionPill[] = riskLevel === 'danger'
         ? [
