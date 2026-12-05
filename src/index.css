@@ -38,12 +38,58 @@
   
   /* Status Tier: Danger / Warning / SOS (Crimson Red) */
   --danger-bg: #FEF2F2;
+  --danger-surface: #FEF2F2;
   --danger-border: #FECACA;
   --danger-text: #991B1B;
   --danger-accent: #DC2626;
   --danger-badge: #DC2626;
   --danger-glow: rgba(220, 38, 38, 0.18);
   --sos-ring-shadow: 0 10px 15px -3px rgba(220, 38, 38, 0.3), 0 4px 6px -4px rgba(220, 38, 38, 0.3);
+
+  /* Theme-Aware Hero Alert Surfaces (WCAG AA across Light & Dark Themes) */
+  --hero-safe-bg: #ECFDF5;
+  --hero-safe-border: #A7F3D0;
+  --hero-safe-headline: #0F172A;
+  --hero-safe-body: #334155;
+  --hero-safe-meta: #475569;
+  --hero-safe-pill-bg: #059669;
+  --hero-safe-pill-text: #FFFFFF;
+
+  --hero-advisory-bg: #FFFBEB;
+  --hero-advisory-border: #FDE68A;
+  --hero-advisory-headline: #0F172A;
+  --hero-advisory-body: #334155;
+  --hero-advisory-meta: #475569;
+  --hero-advisory-pill-bg: #D97706;
+  --hero-advisory-pill-text: #FFFFFF;
+
+  --hero-danger-bg: #FEF2F2;
+  --hero-danger-border: #FECACA;
+  --hero-danger-headline: #0F172A;
+  --hero-danger-body: #334155;
+  --hero-danger-meta: #475569;
+  --hero-danger-pill-bg: #DC2626;
+  --hero-danger-pill-text: #FFFFFF;
+
+  --hero-dropbar-bg: #FFFFFF;
+  --hero-dropbar-hover: #F8FAFC;
+  --hero-dropbar-border: rgba(15, 23, 42, 0.08);
+  --hero-dropbar-text: #0F172A;
+
+  --gps-live-bg: #ECFDF5;
+  --gps-live-text: #059669;
+  --gps-live-border: #A7F3D0;
+
+  --shelter-icon-bg: #ECFDF5;
+  --shelter-icon-text: #059669;
+  --shelter-icon-border: #A7F3D0;
+
+  --glass-pill-bg: rgba(255, 255, 255, 0.92);
+  --glass-pill-border: rgba(226, 232, 240, 0.90);
+  --sheet-shadow: 0 -8px 30px rgba(15, 23, 42, 0.12);
+  --sheet-handle: #CBD5E1;
+  --skeleton-base: #E2E8F0;
+  --skeleton-shimmer: #F1F5F9;
   
   /* Civic Brand Blue */
   --brand-primary: #0284C7;
@@ -399,6 +445,75 @@
 
   --neutral-container-bg: #161B22;
   --neutral-container-border: #30363D;
+
+  /* Dark Mode Semantic Status Surfaces (High Contrast, Zero Pastel Flash) */
+  --safe-bg: rgba(16, 185, 129, 0.16);
+  --safe-border: rgba(52, 211, 153, 0.28);
+  --safe-text: #34D399;
+  --safe-accent: #10B981;
+  --safe-badge: #059669;
+  --safe-glow: rgba(16, 185, 129, 0.22);
+
+  --advisory-bg: rgba(245, 158, 11, 0.16);
+  --advisory-border: rgba(251, 191, 36, 0.30);
+  --advisory-text: #FBBF24;
+  --advisory-accent: #F59E0B;
+  --advisory-badge: #D97706;
+  --advisory-glow: rgba(245, 158, 11, 0.22);
+
+  --danger-bg: rgba(239, 68, 68, 0.18);
+  --danger-surface: rgba(239, 68, 68, 0.18);
+  --danger-border: rgba(248, 113, 113, 0.38);
+  --danger-text: #FCA5A5;
+  --danger-accent: #EF4444;
+  --danger-badge: #DC2626;
+  --danger-glow: rgba(239, 68, 68, 0.28);
+
+  /* Dark Mode Hero Alert Surfaces (WCAG AA >= 4.5:1) */
+  --hero-safe-bg: radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.22) 0%, transparent 58%), #06281E;
+  --hero-safe-border: rgba(52, 211, 153, 0.28);
+  --hero-safe-headline: #F8FAFC;
+  --hero-safe-body: #CBD5E1;
+  --hero-safe-meta: #94A3B8;
+  --hero-safe-pill-bg: #059669;
+  --hero-safe-pill-text: #FFFFFF;
+
+  --hero-advisory-bg: radial-gradient(circle at 0% 0%, rgba(245, 158, 11, 0.22) 0%, transparent 58%), #2A1B06;
+  --hero-advisory-border: rgba(251, 191, 36, 0.30);
+  --hero-advisory-headline: #F8FAFC;
+  --hero-advisory-body: #E2E8F0;
+  --hero-advisory-meta: #CBD5E1;
+  --hero-advisory-pill-bg: #D97706;
+  --hero-advisory-pill-text: #FFFFFF;
+
+  --hero-danger-bg: radial-gradient(circle at 0% 0%, rgba(239, 68, 68, 0.24) 0%, transparent 58%), #2D0A0E;
+  --hero-danger-border: rgba(248, 113, 113, 0.38);
+  --hero-danger-headline: #FFFFFF;
+  --hero-danger-body: #FECACA;
+  --hero-danger-meta: #FCA5A5;
+  --hero-danger-pill-bg: #DC2626;
+  --hero-danger-pill-text: #FFFFFF;
+
+  --hero-dropbar-bg: rgba(15, 23, 42, 0.90);
+  --hero-dropbar-hover: rgba(30, 41, 59, 0.95);
+  --hero-dropbar-border: rgba(255, 255, 255, 0.12);
+  --hero-dropbar-text: #F1F5F9;
+
+  --gps-live-bg: rgba(16, 185, 129, 0.15);
+  --gps-live-text: #34D399;
+  --gps-live-border: rgba(16, 185, 129, 0.30);
+
+  --shelter-icon-bg: rgba(16, 185, 129, 0.15);
+  --shelter-icon-text: #34D399;
+  --shelter-icon-border: rgba(16, 185, 129, 0.22);
+
+  --glass-pill-bg: rgba(15, 23, 42, 0.88);
+  --glass-pill-border: rgba(148, 163, 184, 0.24);
+  --sheet-shadow: 0 -10px 32px rgba(0, 0, 0, 0.48);
+  --sheet-handle: #475569;
+  --skeleton-base: #1E293B;
+  --skeleton-shimmer: #334155;
+  --shadow-bottom-nav: 0 -4px 20px rgba(0, 0, 0, 0.45);
 }
 
 /* ─── 3. CIVIC DAYLIGHT (CLEAN NEUTRAL SLATE & INDIGO) ─────────────────────── */
@@ -873,8 +988,9 @@ html, body {
 }
 
 .gps-status-badge--live {
-  background: var(--safe-bg);
-  color: var(--safe-accent);
+  background: var(--gps-live-bg);
+  color: var(--gps-live-text);
+  border: 1px solid var(--gps-live-border);
 }
 
 .gps-status-dot {
@@ -957,21 +1073,30 @@ html, body {
 }
 
 .status-card--safe {
-  background: var(--safe-bg);
-  border-color: var(--safe-border);
+  background: var(--hero-safe-bg);
+  border-color: var(--hero-safe-border);
   box-shadow: 0 8px 24px -4px var(--safe-glow), var(--shadow-sm);
+  --hero-card-headline: var(--hero-safe-headline);
+  --hero-card-body: var(--hero-safe-body);
+  --hero-card-meta: var(--hero-safe-meta);
 }
 
 .status-card--advisory {
-  background: var(--advisory-bg);
-  border-color: var(--advisory-border);
+  background: var(--hero-advisory-bg);
+  border-color: var(--hero-advisory-border);
   box-shadow: 0 8px 24px -4px var(--advisory-glow), var(--shadow-sm);
+  --hero-card-headline: var(--hero-advisory-headline);
+  --hero-card-body: var(--hero-advisory-body);
+  --hero-card-meta: var(--hero-advisory-meta);
 }
 
 .status-card--danger {
-  background: var(--danger-bg);
-  border-color: var(--danger-border);
+  background: var(--hero-danger-bg);
+  border-color: var(--hero-danger-border);
   box-shadow: 0 10px 28px -4px var(--danger-glow), var(--shadow-sm);
+  --hero-card-headline: var(--hero-danger-headline);
+  --hero-card-body: var(--hero-danger-body);
+  --hero-card-meta: var(--hero-danger-meta);
 }
 
 .status-card__header {
@@ -1011,7 +1136,7 @@ html, body {
   font-weight: 800;
   line-height: 1.25;
   letter-spacing: -0.3px;
-  color: var(--text-primary);
+  color: var(--hero-card-headline, var(--text-primary));
 }
 
 .status-card__badge-pill {
@@ -1027,18 +1152,18 @@ html, body {
 }
 
 .status-card--safe .status-card__badge-pill {
-  background: var(--safe-accent);
-  color: var(--on-vivid);
+  background: var(--hero-safe-pill-bg);
+  color: var(--hero-safe-pill-text);
 }
 
 .status-card--advisory .status-card__badge-pill {
-  background: var(--advisory-accent);
-  color: var(--on-vivid);
+  background: var(--hero-advisory-pill-bg);
+  color: var(--hero-advisory-pill-text);
 }
 
 .status-card--danger .status-card__badge-pill {
-  background: var(--danger-accent);
-  color: var(--on-vivid);
+  background: var(--hero-danger-pill-bg);
+  color: var(--hero-danger-pill-text);
 }
 
 .hero-live-ping {
@@ -1062,7 +1187,7 @@ html, body {
 .status-card__meta-text {
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--text-secondary);
+  color: var(--hero-card-meta, var(--text-secondary));
 }
 
 .status-card__directive {
@@ -1070,24 +1195,24 @@ html, body {
   font-weight: 500;
   line-height: 1.5;
   margin: 0 0 14px;
-  color: var(--text-primary);
+  color: var(--hero-card-body, var(--text-primary));
 }
 
 .status-card__summary {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.5;
-  color: var(--text-secondary);
+  color: var(--hero-card-body, var(--text-secondary));
   margin: 0;
   padding-top: 10px;
 }
 
 .status-card__summary strong {
-  color: var(--text-primary);
+  color: var(--hero-card-headline, var(--text-primary));
   font-weight: 700;
 }
 
-/* Status Card Drop Bar Toggle Button (No nested border) */
+/* Status Card Drop Bar Toggle Button (Theme-aware dark/light contrast) */
 .status-card__drop-bar {
   display: flex;
   align-items: center;
@@ -1097,16 +1222,20 @@ html, body {
   min-height: 44px;
   padding: 10px 14px;
   margin-top: 8px;
-  background: var(--bg-surface);
-  border: none;
+  background: var(--hero-dropbar-bg);
+  border: 1px solid var(--hero-dropbar-border);
   border-radius: var(--radius-sm);
-  color: var(--text-primary);
+  color: var(--hero-dropbar-text);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
   transition: all var(--transition-fast);
   box-shadow: var(--shadow-xs);
+}
+
+.status-card__drop-bar:hover {
+  background: var(--hero-dropbar-hover);
 }
 
 /* Nearest Safe Shelter Card — Single Right-Aligned Vertically-Centered Chevron */
@@ -1141,8 +1270,9 @@ html, body {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-sm);
-  background: var(--safe-bg);
-  color: var(--safe-accent);
+  background: var(--shelter-icon-bg);
+  color: var(--shelter-icon-text);
+  border: 1px solid var(--shelter-icon-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1302,36 +1432,77 @@ html, body {
   background: var(--bg-subtle);
 }
 
-/* Map Header Toolbar */
+/* Map Header Toolbar (Uncluttered Single-Row Scrollable Pills — Zero Truncation) */
 .map-header-toolbar {
-  padding: 10px 14px;
+  padding: 9px 12px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
   z-index: 20;
 }
 
+.map-toolbar-scroll-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.map-toolbar-scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
+.map-toolbar-spacer {
+  flex: 1;
+  min-width: 4px;
+}
+
+.map-search-bar-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
 .map-filter-group {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.map-filter-group::-webkit-scrollbar {
+  display: none;
 }
 
 .map-filter-pill {
+  flex-shrink: 0;
   padding: 6px 12px;
+  min-height: 34px;
   font-size: 12px;
   font-weight: 700;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
   color: var(--text-secondary);
   cursor: pointer;
   transition: all var(--transition-fast);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.map-filter-pill--icon-label {
+  padding: 6px 11px;
 }
 
 .map-filter-pill.active {
@@ -1378,9 +1549,9 @@ html, body {
   width: 100%;
   position: relative;
   background: var(--map-land);
-  border-radius: var(--radius-none);
+  border-radius: 0;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: none;
 }
 
 .map-svg-canvas {
@@ -1396,18 +1567,30 @@ html, body {
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 10;
+  right: 12px;
+  z-index: 12;
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.map-layer-pills-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .map-floating-layer-pill {
-  background: var(--bg-surface);
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--glass-pill-border);
   border-radius: var(--radius-full);
-  padding: 6px 12px;
+  padding: 6px 11px;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
@@ -1423,18 +1606,198 @@ html, body {
 
 .map-telemetry-floating-pill {
   position: absolute;
-  z-index: 10;
-  background: var(--bg-surface);
+  z-index: 12;
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--text-primary);
   font-size: 11px;
   font-weight: 700;
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-md);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--glass-pill-border);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Floating Right-Edge Glass Controls (+, -, Recenter) cleanly above Bottom Sheet */
+.map-floating-controls {
+  position: absolute;
+  right: 12px;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: bottom 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.map-floating-ctrl-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  border: 1px solid var(--glass-pill-border);
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: transform var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.map-floating-ctrl-btn:hover {
+  background: var(--bg-surface);
+  color: var(--brand-primary);
+}
+
+.map-floating-ctrl-btn:active {
+  transform: scale(0.93);
+}
+
+.map-floating-ctrl-btn--locate {
+  color: var(--brand-primary);
+}
+
+/* ─── Native-Grade 3-Snap Touch-Draggable Bottom Sheet (Waze / Apple Maps UX) ─ */
+.draggable-sheet {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sheet);
+  border-top: 1px solid var(--border-subtle);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  will-change: height;
+  transition: height 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.draggable-sheet--dragging {
+  transition: none !important;
+}
+
+.draggable-sheet__drag-zone {
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  padding: 0 18px 8px;
+}
+
+.draggable-sheet--dragging .draggable-sheet__drag-zone {
+  cursor: grabbing;
+}
+
+.draggable-sheet__handle-hit {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 0 8px;
+  cursor: grab;
+}
+
+.draggable-sheet__handle-pill {
+  width: 40px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--sheet-handle);
+}
+
+.draggable-sheet__header-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shelter-sheet-badge-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.shelter-sheet-eta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelter-sheet-title--truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.draggable-sheet__details {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 18px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.draggable-sheet__details-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.shelter-meta-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shelter-road-advisory {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--advisory-bg);
+  border: 1px solid var(--advisory-border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--advisory-text);
   display: flex;
   align-items: center;
   gap: 6px;
+  line-height: 1.35;
+}
+
+.draggable-sheet__actions {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: 10px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-sheet);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.draggable-sheet--half .draggable-sheet__actions {
+  border-top: none;
+  padding-top: 6px;
 }
 
 /* Floating Shelter Drawer / Bottom Sheet */
@@ -2464,9 +2827,13 @@ html, body {
 .weather-card__head { display: flex; justify-content: space-between; align-items: center; }
 .weather-live-dot { animation: weatherPulse 1.6s ease-in-out infinite; }
 @keyframes weatherPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-.weather-icon-btn { border: 1px solid var(--border-subtle); background: var(--bg-subtle); border-radius: var(--radius-xs); padding: 6px; cursor: pointer; display: flex; }
-.weather-card__place { font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.weather-link-btn { border: none; background: none; color: var(--brand-primary); font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; padding: 0; }
+.weather-icon-btn { border: 1px solid var(--border-subtle); background: var(--bg-subtle); color: var(--text-secondary); border-radius: var(--radius-xs); padding: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.weather-card__place { font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
+.weather-card__place-meta { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; overflow: hidden; }
+.weather-card__place-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11.5px; }
+.weather-card__place-text strong { color: var(--text-secondary); font-weight: 600; }
+.weather-card__sync-btn { flex-shrink: 0; white-space: nowrap; }
+.weather-link-btn { border: none; background: none; color: var(--brand-primary); font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; }
 .weather-card__main { display: flex; align-items: center; gap: 8px; }
 .weather-card__temp { font-size: 30px; font-weight: 800; line-height: 1; color: var(--text-primary); }
 .weather-card__desc { font-size: 13px; text-transform: capitalize; color: var(--text-secondary); margin-top: 2px; }
@@ -5011,9 +5378,14 @@ body,
   letter-spacing: 0.02em;
 }
 
-/* ─── 5. Live Situation Radar Viewport & HUD Pills ────────────────────────── */
+/* ─── 5. Live Situation Real Map Preview Viewport, Skeleton & Glass HUD Pills ─ */
 .radar-preview-card {
   cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.radar-preview-card:active {
+  transform: scale(0.99);
 }
 
 .radar-preview-card__header {
@@ -5030,27 +5402,83 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  flex-shrink: 0;
 }
 
 .radar-viewport {
   position: relative;
-  height: 132px;
+  height: 184px;
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--map-land);
+  border: 1px solid var(--border-subtle);
+}
+
+.radar-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.radar-map-skeleton {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--skeleton-base);
+  overflow: hidden;
+}
+
+.radar-map-skeleton__pulse {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--skeleton-shimmer) 50%, transparent 100%);
+  animation: radarSkeletonSweep 1.6s ease-in-out infinite;
+}
+
+@keyframes radarSkeletonSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.radar-map-skeleton__label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  border: 1px solid var(--glass-pill-border);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
 }
 
 .radar-hud-pill {
   position: absolute;
-  bottom: 8px;
+  bottom: 10px;
+  z-index: 6;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  background: var(--bg-surface);
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-pill-border);
   color: var(--text-primary);
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-sm);
 }
@@ -5062,6 +5490,11 @@ body,
 .radar-hud-pill--right {
   right: 10px;
   color: var(--brand-primary);
+}
+
+.chat-input::placeholder,
+.location-search-input::placeholder {
+  color: var(--input-placeholder);
 }
 
 /* ─── 6. Tactile 1-Tap AI Guidance Chips (Zero Emojis, Zero Nested Borders) ─ */
