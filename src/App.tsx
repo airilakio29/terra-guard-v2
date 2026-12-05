@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PwaProvider } from './context/PwaContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider, useApp } from './context/AppContext';
@@ -27,7 +27,18 @@ const MainLayout: React.FC = () => {
   // Default to 'dashboard' (960px) on desktop to prevent any cramped cutoffs!
   const [viewMode, setViewMode] = useState<'mobile' | 'dashboard' | 'full'>('dashboard');
 
-  // Auto-hide bottom nav while typing in Safety AI so composer sits flush above iOS keyboard
+  // Lock document/body scroll whenever the authenticated 3-row app shell is mounted
+  useEffect(() => {
+    document.documentElement.classList.add('app-shell-locked');
+    document.body.classList.add('app-shell-locked');
+    window.scrollTo(0, 0);
+    return () => {
+      document.documentElement.classList.remove('app-shell-locked');
+      document.body.classList.remove('app-shell-locked');
+    };
+  }, []);
+
+  // Auto-hide bottom nav while typing in Safety AI so composer sits flush above keyboard
   const hideBottomNav = isKeyboardOpen && activeTab === 'assistant';
 
   return (
@@ -62,13 +73,13 @@ const MainLayout: React.FC = () => {
         <Header />
         <OfflineBanner />
 
-        <div key={activeTab} className="tab-screen-container">
+        <main key={activeTab} className="tab-screen-container">
           {activeTab === 'status' && <StatusScreen />}
           {activeTab === 'map' && <MapScreen />}
           {activeTab === 'assistant' && <AssistantScreen isKeyboardOpen={isKeyboardOpen} />}
           {activeTab === 'sos' && <SosScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
-        </div>
+        </main>
 
         {!hideBottomNav && <BottomNav />}
       </div>
@@ -101,20 +112,21 @@ const AppRoot: React.FC = () => {
         When splash starts leaving, reveal the next screen immediately.
       */}
       <div
-        className="screen-transition-wrapper"
+        className={`screen-transition-wrapper ${isAuthenticated ? '' : 'screen-transition-wrapper--auth'}`}
         style={{
           visibility: isSplashHidden ? 'hidden' : 'visible',
           opacity: isSplashHidden ? 0 : 1,
           transition: 'opacity 250ms ease-in',
           width: '100%',
-          maxWidth: '100vw',
-          height: 'var(--vvh, 100dvh)',
-          overflow: 'hidden',
+          maxWidth: '100%',
+          height: isAuthenticated ? 'var(--vvh, 100dvh)' : '100%',
+          minHeight: 'var(--vvh, 100dvh)',
+          overflow: isAuthenticated ? 'hidden' : 'visible',
         }}
         inert={isSplashHidden ? true : undefined}
       >
         {isAuthenticated ? (
-          <div className="screen-transition" key="screen-main">
+          <div className="screen-transition screen-transition--app" key="screen-main">
             <MainLayout />
           </div>
         ) : (

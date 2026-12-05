@@ -47,8 +47,16 @@ export const AssistantScreen: React.FC<AssistantScreenProps> = ({ isKeyboardOpen
   const messageListRef = useRef<HTMLDivElement>(null);
   const bm = language === 'bm';
 
+  // Scroll ONLY the internal chat feed container — NEVER call scrollIntoView()
+  // which scrolls window/visualViewport and causes iOS/Android header detachment!
   const scrollToLatest = (behavior: ScrollBehavior = 'smooth') => {
-    messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
+    const list = messageListRef.current;
+    if (!list) return;
+    if (behavior === 'smooth') {
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+    } else {
+      list.scrollTop = list.scrollHeight;
+    }
   };
 
   useEffect(() => {
@@ -401,7 +409,9 @@ export const AssistantScreen: React.FC<AssistantScreenProps> = ({ isKeyboardOpen
             value={input}
             onChange={e => setInput(e.target.value)}
             onFocus={() => {
-              window.setTimeout(() => scrollToLatest('smooth'), 120);
+              // Pin document scroll to 0 and scroll only the inner chat list
+              if (window.scrollY !== 0) window.scrollTo(0, 0);
+              window.setTimeout(() => scrollToLatest('auto'), 100);
             }}
             enterKeyHint="send"
             autoComplete="off"

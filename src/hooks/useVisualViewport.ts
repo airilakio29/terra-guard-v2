@@ -5,12 +5,14 @@ export interface VisualViewportState {
   isKeyboardOpen: boolean;
 }
 
-const KEYBOARD_DELTA_THRESHOLD = 150;
+const KEYBOARD_DELTA_THRESHOLD = 140;
 
 /**
- * Syncs the app shell height to window.visualViewport on iOS Safari & Android Chrome
- * so opening the virtual keyboard never pushes the top app bar behind the Dynamic Island
- * and allows hiding bottom navigation while typing (WhatsApp / Instagram feel).
+ * Syncs the app shell strictly to window.visualViewport on iOS Safari, Android Chrome,
+ * and Android Google App WebView:
+ * - Updates --vvh (visible viewport height) and --vvt (visualViewport.offsetTop)
+ * - Immediately neutralizes browser document pan/scroll while the 3-row app shell is active
+ * - Prevents header detachment, horizontal shift, and bottom-bar jumping when typing
  */
 export function useVisualViewport(): VisualViewportState {
   const baselineHeightRef = useRef<number>(
@@ -29,19 +31,27 @@ export function useVisualViewport(): VisualViewportState {
     let resetRaf: number | null = null;
 
     const resetWindowScroll = () => {
+      // Only lock document scroll when the authenticated 3-row app shell is active
+      if (!document.documentElement.classList.contains('app-shell-locked')) return;
       if (resetRaf !== null) cancelAnimationFrame(resetRaf);
       resetRaf = requestAnimationFrame(() => {
         if (window.scrollX !== 0 || window.scrollY !== 0) {
           window.scrollTo(0, 0);
+        }
+        if (document.documentElement.scrollTop !== 0) {
+          document.documentElement.scrollTop = 0;
+        }
+        if (document.body.scrollTop !== 0) {
+          document.body.scrollTop = 0;
         }
       });
     };
 
     const syncViewport = () => {
       const currentHeight = vv ? Math.round(vv.height) : window.innerHeight;
+      const offsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
       const layoutHeight = window.innerHeight;
 
-      // Update max baseline height when not shrunk by keyboard (handles orientation changes)
       if (currentHeight >= baselineHeightRef.current - 20) {
         baselineHeightRef.current = Math.max(currentHeight, layoutHeight);
       }
@@ -56,10 +66,10 @@ export function useVisualViewport(): VisualViewportState {
         deltaFromWindow > KEYBOARD_DELTA_THRESHOLD ||
         (hasInputFocus && deltaFromBaseline > KEYBOARD_DELTA_THRESHOLD);
 
-      // Keep CSS variable --vvh in sync for crisp mobile height locking
       document.documentElement.style.setProperty('--vvh', `${currentHeight}px`);
+      document.documentElement.style.setProperty('--vvt', `${offsetTop}px`);
 
-      if (isKeyboardOpen || (vv && (vv.offsetTop > 0 || vv.offsetLeft > 0))) {
+      if (isKeyboardOpen || offsetTop > 0 || (vv && vv.offsetLeft > 0)) {
         resetWindowScroll();
       }
 
@@ -80,8 +90,8 @@ export function useVisualViewport(): VisualViewportState {
 
     const handleFocusChange = () => {
       resetWindowScroll();
-      window.setTimeout(syncViewport, 80);
-      window.setTimeout(syncViewport, 280);
+      window.setTimeout(syncViewport, 60);
+      window.setTimeout(syncViewport, 240);
     };
 
     syncViewport();
@@ -89,6 +99,7 @@ export function useVisualViewport(): VisualViewportState {
     vv?.addEventListener('resize', syncViewport);
     vv?.addEventListener('scroll', syncViewport);
     window.addEventListener('resize', syncViewport);
+    window.addEventListener('scroll', resetWindowScroll, { passive: true });
     window.addEventListener('orientationchange', handleOrientation);
     document.addEventListener('focusin', handleFocusChange);
     document.addEventListener('focusout', handleFocusChange);
@@ -98,6 +109,7 @@ export function useVisualViewport(): VisualViewportState {
       vv?.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('scroll', syncViewport);
       window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('scroll', resetWindowScroll);
       window.removeEventListener('orientationchange', handleOrientation);
       document.removeEventListener('focusin', handleFocusChange);
       document.removeEventListener('focusout', handleFocusChange);
