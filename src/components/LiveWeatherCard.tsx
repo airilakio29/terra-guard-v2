@@ -363,16 +363,16 @@ export const LiveWeatherCard: React.FC = () => {
         )}
       </div>
 
-      {/* ─── Place & GPS Lock Subbar ────────────────────────────────────────── */}
+      {/* ─── Place & GPS Lock Subbar (Single-line non-wrapping on narrow 375px–390px viewports) ── */}
       <div className="weather-card__place">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-          <MapPin size={12} color="var(--brand-primary)" />
-          <span>{isDemo ? currentScenario.locationName : (weather.placeName || currentScenario.locationName || 'Ipoh')}</span>
-        </span>
-        <span className="tabular-mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-          {formattedIpuTimestamp}
-        </span>
-        <button type="button" className="weather-link-btn" onClick={locateMe} disabled={locating} style={{ marginLeft: 'auto' }}>
+        <div className="weather-card__place-meta">
+          <MapPin size={12} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+          <span className="weather-card__place-text">
+            <strong>{isDemo ? currentScenario.locationName : (weather.placeName || currentScenario.locationName || 'Ipoh')}</strong>
+            <span className="tabular-mono"> · {formattedIpuTimestamp}</span>
+          </span>
+        </div>
+        <button type="button" className="weather-link-btn weather-card__sync-btn" onClick={locateMe} disabled={locating}>
           <LocateFixed size={11} className={locating ? 'spin-icon' : ''} />
           <span>
             {locating

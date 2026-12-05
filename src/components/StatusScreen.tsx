@@ -16,7 +16,6 @@ import {
   Wind,
   Search,
   ChevronDown,
-  Navigation,
   X,
   Waves,
   Backpack,
@@ -26,6 +25,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { LiveWeatherCard } from './LiveWeatherCard';
+import { DashboardMapPreview } from './DashboardMapPreview';
+import { getShelterMetrics } from '../data/geo';
 
 export const StatusScreen: React.FC = () => {
   const {
@@ -40,8 +41,13 @@ export const StatusScreen: React.FC = () => {
     weather,
     locating,
     isGpsLocked,
+    userLocation,
     locateMe,
-    searchLocation
+    searchLocation,
+    themeId,
+    shelterRoutes,
+    setShelterRoute,
+    mapLayerOverride
   } = useApp();
 
   const [showSearch, setShowSearch] = useState(false);
@@ -52,10 +58,13 @@ export const StatusScreen: React.FC = () => {
   const isAdvisory = currentScenario.riskLevel === 'advisory';
   const isDanger = currentScenario.riskLevel === 'danger';
   const bm = language === 'bm';
+  const isDarkTheme = themeId === 'monsoon';
 
   const nearestShelter =
     currentScenario.shelters.find(s => s.id === currentScenario.nearestShelterId) ||
     currentScenario.shelters[0];
+
+  const nearestMetrics = getShelterMetrics(nearestShelter, shelterRoutes[nearestShelter.id]);
 
   const handlePrimaryAction = () => {
     setSelectedShelter(nearestShelter);
@@ -251,24 +260,25 @@ export const StatusScreen: React.FC = () => {
                 </div>
                 <div className="primary-action-card__subtitle tabular-mono">
                   {bm
-                    ? `${nearestShelter.nameBm} (${nearestShelter.distanceKm} km • ${nearestShelter.walkMinutes} ${t.walkMin})`
-                    : `${nearestShelter.name} (${nearestShelter.distanceKm} km away • ${nearestShelter.walkMinutes} ${t.walkMin})`}
+                    ? `${nearestShelter.nameBm} (${nearestMetrics.distanceKm} km • ${nearestMetrics.walkMinutes} ${t.walkMin})`
+                    : `${nearestShelter.name} (${nearestMetrics.distanceKm} km away • ${nearestMetrics.walkMinutes} ${t.walkMin})`}
                 </div>
               </div>
             </div>
             <ChevronRight size={20} className="primary-action-card__arrow" />
           </div>
 
-          {/* 3. Live Situation & Shelter Radar Card (Curved Safe Route Around Hazard) */}
+          {/* 3. Live Situation & Shelter Map Preview (Real embedded live map, never a fake SVG) */}
           <div
             className="section-card radar-preview-card"
-            onClick={() => setActiveTab('map')}
+            onClick={handlePrimaryAction}
             role="button"
             tabIndex={0}
+            aria-label={bm ? 'Buka Peta Situasi Langsung dan PPS Terdekat' : 'Open Live Situation & Nearest Shelter Map'}
             onKeyDown={e => {
               if (e.key === ' ' || e.key === 'Enter') {
                 e.preventDefault();
-                setActiveTab('map');
+                handlePrimaryAction();
               }
             }}
           >
@@ -283,62 +293,18 @@ export const StatusScreen: React.FC = () => {
               </span>
             </div>
 
-            <div className="radar-viewport">
-              <svg width="100%" height="100%" viewBox="0 0 100 40" preserveAspectRatio="none">
-                {/* Soft Slate Roads */}
-                <line x1="0" y1="22" x2="100" y2="22" stroke="var(--map-road-secondary)" strokeWidth="1.6" />
-                <line x1="28" y1="0" x2="28" y2="40" stroke="var(--map-road-secondary)" strokeWidth="1.3" />
-                <line x1="76" y1="0" x2="76" y2="40" stroke="var(--map-road-secondary)" strokeWidth="1.3" />
-                <path d="M 0,32 Q 50,36 100,29" fill="none" stroke="var(--map-road-major)" strokeWidth="1.2" opacity="0.6" />
-
-                {/* Subtle Blue River */}
-                <path d="M 0,7 Q 45,12 100,5" fill="none" stroke="var(--map-water)" strokeWidth="3.5" strokeLinecap="round" />
-
-                {/* Crisp Red Translucent Hazard Polygon (Centered at x:47-63, y:13-24) */}
-                {currentScenario.hazards.length > 0 && (
-                  <g>
-                    <polygon
-                      points="46,14 58,12 64,17 61,24 51,25 45,19"
-                      fill="var(--danger-bg)"
-                      fillOpacity="0.85"
-                      stroke="var(--danger-accent)"
-                      strokeWidth="0.9"
-                    />
-                    <circle cx="54" cy="18.5" r="1.3" fill="var(--danger-accent)" />
-                  </g>
-                )}
-
-                {/* Safe Evacuation Route — Smoothly curves AROUND the south corridor (y:33-34), completely avoiding the hazard polygon */}
-                <path
-                  d={
-                    currentScenario.hazards.length > 0
-                      ? 'M 28 24 C 34 35, 66 36, 76 15'
-                      : 'M 28 24 Q 52 22, 76 15'
-                  }
-                  fill="none"
-                  stroke="var(--safe-accent)"
-                  strokeWidth="1.5"
-                  strokeDasharray="2.5 1.5"
-                  strokeLinecap="round"
-                />
-
-                {/* User GPS Beacon */}
-                <circle cx="28" cy="24" r="3.2" fill="var(--map-user-pin)" stroke="var(--bg-surface)" strokeWidth="1.2" />
-
-                {/* Nearest Safe Shelter Marker (H / PPS) */}
-                <circle cx="76" cy="15" r="4" fill="var(--map-shelter-pin)" stroke="var(--bg-surface)" strokeWidth="1.2" />
-                <text x="76" y="16.3" textAnchor="middle" fill="var(--on-vivid)" fontSize="3.2" fontWeight="800">H</text>
-              </svg>
-
-              <div className="radar-hud-pill radar-hud-pill--left tabular-mono">
-                <Navigation size={11} color="var(--safe-accent)" />
-                <span>
-                  {bm
-                    ? `${nearestShelter.distanceKm} km · ${nearestShelter.walkMinutes} ${t.walkMin}`
-                    : `${nearestShelter.distanceKm} km · ${nearestShelter.walkMinutes} ${t.walkMin}`}
-                </span>
-              </div>
-            </div>
+            <DashboardMapPreview
+              scenario={currentScenario}
+              nearestShelter={nearestShelter}
+              userLocation={userLocation}
+              isGpsLocked={isGpsLocked}
+              isDarkTheme={isDarkTheme}
+              mapLayerOverride={mapLayerOverride}
+              cachedRoute={shelterRoutes[nearestShelter.id]}
+              onRouteResolved={setShelterRoute}
+              distanceLabel={`${nearestMetrics.distanceKm} km · ${nearestMetrics.walkMinutes} ${t.walkMin}`}
+              bm={bm}
+            />
           </div>
         </div>
 
