@@ -43,6 +43,7 @@ export const INITIAL_FOLLOW_UP_CHIPS: { en: ChatFollowUp[]; bm: ChatFollowUp[] }
 };
 
 export type SafetyIntent =
+  | 'active-flood'
   | 'greeting'
   | 'ping'
   | 'gratitude'
@@ -72,7 +73,118 @@ export function detectDetailedIntent(text: string): SafetyIntent {
   const lower = text.toLowerCase().trim().replace(/[?!.,]+$/g, '').trim();
   const wordCount = lower.split(/\s+/).filter(Boolean).length;
 
-  // 1. Test / Ping / Connection check ("test", "testing", "test 123", "ping", "are you there")
+  // ── SPECIFIC HIGH-URGENCY SUB-INTENTS (before general Priority 1 catch) ──
+  // Wet fuse box / electrical area near water
+  if (
+    /((floor|ground|area|kawasan|lantai).*(wet|basah|air))|((breaker|fuse|fius|suis|db).*(wet|basah|air|terendam))|(lantai dekat peti fius basah)|(kawasan peti fius basah)|(fuse box area is wet)|(floor near fuse box is wet)/i.test(
+      lower
+    )
+  ) {
+    return 'power-wet';
+  }
+
+  // Stalled vehicle in floodwater
+  if (
+    /(car stalled|stalled in water|kereta (saya )?mati|enjin mati|mogok|stuck in.*(car|vehicle)|terkandas.*kereta)/i.test(
+      lower
+    )
+  ) {
+    return 'drive-stalled';
+  }
+
+  // Rescue signaling instructions
+  if (/(signal|isyarat|whistle|wisel|towel|tuala|suluh|torchlight|tarik perhatian penyelamat)/i.test(lower)) {
+    return 'trapped-signals';
+  }
+
+  // Water rising fast / reached stairs / knee- or waist-deep
+  if (
+    /(water is rising fast|air naik (sangat )?cepat|anak tangga|cecah tangga|reached (2nd|second|1st|first|the) step|paras lutut|paras paha|paras pinggang|knee[- ]deep|waist[- ]deep)/i.test(
+      lower
+    )
+  ) {
+    return 'trapped-step';
+  }
+
+  // Explicitly trapped upstairs / on upper floor
+  if (/(trapped upstairs|terperangkap di tingkat|terperangkap.*atas|stuck upstairs|on the roof|atas bumbung)/i.test(lower)) {
+    return 'trapped';
+  }
+
+  // Flood-prone / closed road check (when NOT reporting an indoor house flood)
+  if (
+    /(jalan berisiko|jalan banjir|flood[- ]prone roads|closed roads|laluan ditutup|laluan dinaiki air|check.*road)/i.test(
+      lower
+    ) &&
+    !/(house|home|rumah|inside|dalam|trapped|terperangkap)/i.test(lower)
+  ) {
+    return 'drive-roads';
+  }
+
+  // ── PRIORITY 1: Active Indoor Flood / Water Rising / Trapped / Stranded ──
+  // Checked FIRST before greetings, weather, or general queries — user-reported danger ALWAYS overrides area telemetry.
+  if (
+    /flood|banjir|air naik|masuk air|water.{0,15}(house|home|inside|room|floor|knee|waist|rising)|trapped|terperangkap|stranded|terkandas|lemas|drown|tolong|help me|stuck/i.test(
+      lower
+    )
+  ) {
+    return 'active-flood';
+  }
+
+  // ── PRIORITY 2: Electrical / Power / Breaker / TNB ──
+  if (
+    /breaker|power|electri|elektrik|suis|fuse|fius|tnb|15454|shock|renjat|plug|soket|blackout|wayar|kabel|mcb|db box/i.test(
+      lower
+    )
+  ) {
+    if (/(tnb|15454|talian kecemasan tnb|tiang tnb|wayar putus|kabel putus|downed (cable|wire|power)|cut supply remotely)/i.test(lower)) {
+      return 'power-tnb';
+    }
+    return 'power';
+  }
+
+  // ── PRIORITY 3: Driving / Road / Car ──
+  if (/driv|car|kereta|motor|road|jalan|stall|mogok|pandu|redah|harung|arung|kenderaan/i.test(lower)) {
+    return 'drive';
+  }
+
+  // ── PRIORITY 4: Shelter / Evacuation ──
+  if (/shelter|pps|evacuat|pindah|dewan|safe place|tempat selamat|relief center|pusat pemindahan/i.test(lower)) {
+    if (/(route to|laluan ke|jalan ke pps|arah ke pps|navigate to shelter|macam mana nak ke pps|how to get to.*shelter)/i.test(lower)) {
+      return 'shelter-route';
+    }
+    return 'shelter';
+  }
+
+  // ── PRIORITY 5: Go-Bag / Packing / Preparation ──
+  if (/pack|bag|beg|kit|bawa|prepar|sedia|kemas|checklist|senarai|go-bag|mykad|dokumen|passport|ubat|medic|insulin|inhaler/i.test(lower)) {
+    if (/(mykad|geran|dokumen|documents|\bic\b|passport|pasport|ziplock|birth cert|sijil lahir)/i.test(lower)) {
+      return 'pack-docs';
+    }
+    if (/(ubat|insulin|medicine|medication|chronic|darah tinggi|asthma|inhaler|baby formula|lampin|diaper)/i.test(lower)) {
+      return 'pack-meds';
+    }
+    return 'pack';
+  }
+
+  // ── PRIORITY 6: Weather / Haze / IPU ──
+  if (/ipu|haze|jerebu|air quality|kualiti udara|pm2\.5|pm10|asap|smoke|mask|topeng|pelitup|sesak nafas/i.test(lower)) {
+    return 'haze';
+  }
+
+  if (/weather|cuaca|rain|hujan|temp|suhu|forecast|ramalan|storm|ribut|angin|wind|status|keadaan|is it safe|adakah selamat/i.test(lower)) {
+    return 'weather';
+  }
+
+  // ── PRIORITY 7: Emergency Hotlines / Greetings / Small Talk ──
+  if (
+    /\b(sos|999|994|15999|bomba|mers|apm|ambulance|ambulans|rescue|penyelamat|hotline|nombor kecemasan|emergency|kecemasan)\b/i.test(
+      lower
+    )
+  ) {
+    return 'sos-hotline';
+  }
+
   if (
     /^(test(ing)?(\s+\d+|\s+chat|\s+ai|\s+bot)?|ping|check|cek|cuba(\s+cuba)?|are\s+you\s+(there|working|online|alive)|can\s+you\s+hear\s+me|ada\s+orang\s+ke|hello\s+test)$/i.test(
       lower
@@ -81,33 +193,15 @@ export function detectDetailedIntent(text: string): SafetyIntent {
     return 'ping';
   }
 
-  // 2. Casual Greetings (word-boundary tolerant: "Hello Terra Guard", "hi there", "salam bro", "hey!")
-  const hasSafetyKeyword =
-    /\b(flood|banjir|shelter|pps|power|elektrik|suis|breaker|drive|pandu|car|kereta|pack|kemas|bag|beg|weather|cuaca|rain|hujan|haze|jerebu|ipu|stuck|stranded|terkandas|trapped|terperangkap|sos|999|994|bomba|tnb|emergency|kecemasan|help\s+me|tolong)\b/i.test(
-      lower
-    );
   if (
-    !hasSafetyKeyword &&
-    wordCount <= 8 &&
-    /\b(hi+|hello+|hey+|hai+|helo+|yo+|salam|assalamualaikum|selamat\s+(pagi|petang|malam|sejahtera)|good\s+(morning|afternoon|evening|day)|morning|evening|apa\s+khabar|how\s+are\s+you)\b/i.test(
+    /^(hi+|hello+|hey+|hai+|helo+|yo+|salam|assalam|good\s+(morning|afternoon|evening|day)|selamat\s+(pagi|petang|malam|sejahtera)|morning|evening)/i.test(
       lower
-    )
+    ) ||
+    /(hello\s+terra|hi\s+terra|hey\s+terra|apa\s+khabar|how\s+are\s+you)/i.test(lower)
   ) {
     return 'greeting';
   }
 
-  // 3. Gratitude / Closing / Short Acknowledgement
-  if (
-    !hasSafetyKeyword &&
-    wordCount <= 8 &&
-    /\b(thanks|thank\s+you|terima\s+kasih|tq|ty|thx|ok|okay|noted|baik|baiklah|faham|got\s+it|alright|understood|bye|goodbye|jumpa\s+lagi|great|awesome|nice|cool|good\s+info)\b/i.test(
-      lower
-    )
-  ) {
-    return 'gratitude';
-  }
-
-  // 4. Bot Identity / Capabilities
   if (
     /(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|siapa\s+(awak|anda|kamu)|apa\s+fungsi\s+(awak|anda)|apa\s+yang\s+(awak|anda)\s+boleh\s+buat)/i.test(
       lower
@@ -116,140 +210,13 @@ export function detectDetailedIntent(text: string): SafetyIntent {
     return 'identity';
   }
 
-  // 5. Stranded / Stuck with family or in a specific area (e.g., "I'm stuck near Seri Iskandar with my family")
   if (
-    /\b(stuck|stranded|terkandas|sangku?t|cannot\s+get\s+out|tak\s+boleh\s+keluar|with\s+my\s+family|dengan\s+keluarga)\b/i.test(
+    wordCount <= 8 &&
+    /\b(thanks|thank\s+you|terima\s+kasih|tq|ty|thx|ok|okay|noted|baik|baiklah|faham|got\s+it|alright|understood|bye|goodbye|jumpa\s+lagi|great|awesome|nice|cool|good\s+info)\b/i.test(
       lower
-    ) &&
-    !/\b(car|kereta|engine|enjin)\b/i.test(lower)
+    )
   ) {
-    return 'stranded';
-  }
-
-  // 4. Wet fuse box / floor near breaker is wet
-  if (
-    /((floor|ground|lantai).*(wet|basah|air))|((breaker|fuse|fius|suis|db).*(wet|basah|air|terendam))|(lantai dekat peti fius basah)|(floor near fuse box is wet)/i.test(lower)
-  ) {
-    return 'power-wet';
-  }
-
-  // 5. Water already inside / rising indoors
-  if (
-    /(air sudah (mula )?masuk)|(water (is )?already inside)|(water entered)|(air masuk rumah)|(air masuk ke dalam)|(water enters my house)/i.test(lower)
-  ) {
-    return 'power-inside';
-  }
-
-  // 6. TNB Hotline / Downed power line / Cutoff
-  if (
-    /(tnb|15454|talian kecemasan tnb|tiang tnb|wayar putus|kabel putus|downed (cable|wire|power)|cut supply remotely)/i.test(lower)
-  ) {
-    return 'power-tnb';
-  }
-
-  // 7. Stalled vehicle
-  if (
-    /(car stalled|stalled in water|kereta (saya )?mati|enjin mati|terkandas dalam air|stuck in (flood|water))/i.test(lower)
-  ) {
-    return 'drive-stalled';
-  }
-
-  // 8. Flood-prone roads
-  if (
-    /(jalan berisiko|jalan banjir|flood[- ]prone roads|closed roads|laluan ditutup|laluan dinaiki air|check.*road)/i.test(lower)
-  ) {
-    return 'drive-roads';
-  }
-
-  // 9. Packing documents / IC
-  if (
-    /(mykad|geran|dokumen|documents|\bic\b|passport|pasport|ziplock|birth cert|sijil lahir)/i.test(lower)
-  ) {
-    return 'pack-docs';
-  }
-
-  // 10. Packing medications
-  if (
-    /(ubat|insulin|medicine|medication|chronic|darah tinggi|asthma|inhaler|baby formula|lampin|diaper)/i.test(lower)
-  ) {
-    return 'pack-meds';
-  }
-
-  // 11. Water reached step / stairs
-  if (
-    /(anak tangga|cecah tangga|reached (2nd|second|1st|first|the) step|paras lutut|paras paha|paras pinggang|knee[- ]deep|waist[- ]deep)/i.test(lower)
-  ) {
-    return 'trapped-step';
-  }
-
-  // 12. Rescue signals
-  if (
-    /(signal|isyarat|whistle|wisel|towel|tuala|suluh|torchlight|tarik perhatian penyelamat)/i.test(lower)
-  ) {
-    return 'trapped-signals';
-  }
-
-  // 13. Route to shelter
-  if (
-    /(route to|laluan ke|jalan ke pps|arah ke pps|navigate to shelter|macam mana nak ke pps|how to get to.*shelter)/i.test(lower)
-  ) {
-    return 'shelter-route';
-  }
-
-  // 14. General Shelter / Evacuation
-  if (
-    /\b(shelter|shelters|pps|pusat pemindahan|dewan|evacuation|evacuate|pindah|relief center|safe place|tempat selamat)\b/i.test(lower)
-  ) {
-    return 'shelter';
-  }
-
-  // 15. General Breaker / Power
-  if (
-    /\b(power|elektrik|electric|electrical|suis|breaker|mcb|db box|plug|socket|soket|tenaga|fuse|fius|renjatan|blackout)\b/i.test(lower)
-  ) {
-    return 'power';
-  }
-
-  // 16. General Driving
-  if (
-    /\b(drive|driving|pandu|car|kereta|redah|kenderaan|motor|harung|arung|harungi|road|jalan)\b/i.test(lower)
-  ) {
-    return 'drive';
-  }
-
-  // 17. General Packing / Kit
-  if (
-    /\b(pack|packing|kemas|bag|beg|kit|barang|bawa|keperluan|bekalan|checklist|senarai|go-bag)\b/i.test(lower)
-  ) {
-    return 'pack';
-  }
-
-  // 18. Haze / IPU / Air Quality
-  if (
-    /\b(haze|jerebu|ipu|api|air quality|kualiti udara|pm2\.5|pm10|mask|topeng|pelitup|sesak nafas|udara|asap|smoke)\b/i.test(lower)
-  ) {
-    return 'haze';
-  }
-
-  // 19. Weather / Rain / Status / Forecast
-  if (
-    /\b(weather|rain|raining|rainfall|hujan|cuaca|forecast|ramalan|storm|ribut|wind|angin|temperature|suhu|status|keadaan|is it safe|adakah selamat|banjir tak|is it flooding)\b/i.test(lower)
-  ) {
-    return 'weather';
-  }
-
-  // 20. Trapped / Flood inside
-  if (
-    /\b(trap|trapped|terperangkap|rising|naik|bumbung|roof|lemas|drown|masuk rumah|inside my house)\b/i.test(lower)
-  ) {
-    return 'trapped';
-  }
-
-  // 21. SOS / Emergency Hotlines / Rescue
-  if (
-    /\b(sos|999|994|15999|bomba|mers|apm|ambulance|ambulans|rescue|penyelamat|hotline|nombor kecemasan|emergency|kecemasan|tolong|help me)\b/i.test(lower)
-  ) {
-    return 'sos-hotline';
+    return 'gratitude';
   }
 
   return 'unmatched';
@@ -302,6 +269,51 @@ export function buildHumaneSafetyReply(
   const shelterDrive = unifiedShelter.driveMinutes;
 
   switch (intent) {
+    case 'active-flood': {
+      const humaneText = isBm
+        ? `Bertenang — bertindak segera jika air sedang memasuki rumah anda (walaupun sensor daerah masih menunjukkan hujan ringan).\n\n` +
+          `• **Langkah 1 — Naik ke Tempat Tinggi:** Bawa semua ahli keluarga (serta ubat penting, MyKad, dan telefon bercas penuh) ke tingkat atas atau kawasan tinggi dengan segera.\n` +
+          `• **Langkah 2 — Keselamatan Elektrik:** Hanya tutup suis utama (kotak DB) jika lantai di sekelilingnya **kering sepenuhnya**. Jika lantai basah, jauhkan diri dan hubungi **TNB 15454**.\n` +
+          `• **Langkah 3 — Penyelamatan / Pemindahan:** Jika air naik pantas atau jalan keluar tidak selamat, hubungi **MERS 999** atau **Bomba 994** segera bersama koordinat GPS anda. Jika jalan masih kering dan selamat, PPS terdekat anda ialah **${shelterName}** (${shelterDist} km, ~${shelterWalk} min berjalan kaki).\n\n` +
+          `Setakat mana paras air sekarang, dan adakah semua ahli keluarga dapat naik ke tempat tinggi dengan selamat?`
+        : `Stay calm — act immediately if water is entering your house (even if district sensors still show light rain).\n\n` +
+          `• **Step 1 — Move High:** Get everyone (plus essential meds, MyKad/IDs, and charged phones) to an upper floor or high ground right away.\n` +
+          `• **Step 2 — Electrical Safety:** Only switch off your main breaker (DB box) if the floor around it is **completely dry**. If it's wet, stay away and call **TNB 15454**.\n` +
+          `• **Step 3 — Rescue / Evacuate:** If water is rising fast or you cannot leave safely, call **MERS 999** or **Bomba 994** immediately with your GPS coordinates. If roads are still clear, your nearest shelter is **${shelterName}** (${shelterDist} km, ~${shelterWalk} min walk).\n\n` +
+          `How high is the water right now, and is everyone able to get to higher ground safely?`;
+
+      return {
+        humaneText,
+        authority: isBm ? 'Protokol Kecemasan Banjir NADMA & Bomba' : 'Verified NADMA & Bomba Flood Rescue Protocol',
+        actionPills: [
+          { label: isBm ? 'Buka SOS Kecemasan' : 'Open Emergency SOS', type: 'sos' },
+          { label: isBm ? 'Hubungi MERS 999' : 'Call MERS 999', type: 'call', payload: '999' },
+          {
+            label: isBm ? `Navigasi ke PPS Terdekat (${shelterDist} km)` : `Navigate to Nearest Shelter (${shelterDist} km)`,
+            type: 'map',
+            payload: selectedShelter.id
+          }
+        ],
+        followUps: isBm
+          ? [
+              { id: 'f-rising', label: 'Air naik sangat cepat', prompt: 'Air naik sangat cepat' },
+              { id: 'f-upstairs', label: 'Kami terperangkap di tingkat atas', prompt: 'Kami terperangkap di tingkat atas' },
+              { id: 'f-wet-db', label: 'Kawasan peti fius basah', prompt: 'Kawasan peti fius basah' },
+              { id: 'f-shelter', label: 'PPS selamat terdekat', prompt: 'Di mana pusat pemindahan terdekat?' }
+            ]
+          : [
+              { id: 'f-rising', label: 'Water is rising fast', prompt: 'Water is rising fast' },
+              { id: 'f-upstairs', label: 'We are trapped upstairs', prompt: 'We are trapped upstairs' },
+              { id: 'f-wet-db', label: 'Fuse box area is wet', prompt: 'Fuse box area is wet' },
+              { id: 'f-shelter', label: 'Nearest safe shelter', prompt: 'Nearest safe shelter' }
+            ],
+        source: 'offline',
+        title: isBm ? 'Tindakan Segera Banjir Rumah' : 'Immediate Indoor Flood Protocol',
+        steps: [humaneText],
+        suggestions: []
+      };
+    }
+
     case 'ping': {
       const humaneText = isBm
         ? `Hai! Saya aktif dan menerima mesej anda dengan jelas. Terra Guard AI kini memantau telemetri semasa bagi **${locName}** (**${alertStatus}**, ${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\nTanya sahaja saya tentang cuaca, pusat pemindahan terdekat (${shelterName}, ${shelterDist} km), atau sebarang panduan keselamatan bencana.`
@@ -963,18 +975,18 @@ export function buildHumaneSafetyReply(
     case 'unmatched':
     default: {
       const humaneText = isBm
-        ? `Hai! Saya teman keselamatan Terra Guard anda bagi kawasan **${locName}** (kini dalam **${alertStatus}**, ${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
-          `Buat masa ini saya beroperasi dalam mod luar talian berpandu, jadi saya paling pantas membantu anda dengan:\n\n` +
-          `• **Cuaca & IPU Semasa:** Ramalan hujan (${rainForecast}), suhu (${tempVal}), dan bacaan udara (IPU ${ipuVal}).\n` +
+        ? `Saya di sini untuk membantu anda di **${locName}** (${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
+          `Beritahu saya apa yang anda perlukan — saya boleh bantu dengan segera tentang:\n\n` +
+          `• **Kecemasan Banjir & Penyelamatan:** Langkah pantas jika air masuk rumah, terperangkap, atau talian MERS 999 / Bomba 994.\n` +
           `• **Pusat Pemindahan (PPS):** Arah dan kapasiti **${shelterName}** (${shelterDist} km, ~${shelterWalk} min berjalan kaki).\n` +
-          `• **Panduan Kecemasan:** Suis elektrik TNB, keselamatan memandu semasa banjir, atau senarai beg 72 jam.\n\n` +
-          `Boleh beritahu saya situasi anda atau pilih topik pantas di bawah?`
-        : `I'm here with you! Right now **${locName}** is in **${alertStatus}** (${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
-          `I'm currently running in local offline safety mode, so I can give you immediate, verified help on:\n\n` +
-          `• **Live Weather & IPU:** Rainfall forecasts (${rainForecast}), temperature (${tempVal}), and DOE air quality (IPU ${ipuVal}).\n` +
-          `• **Nearest Safe Shelter:** Directions & capacity for **${shelterName}** (${shelterDist} km away, ~${shelterWalk} min walk).\n` +
-          `• **Emergency Steps:** TNB main breaker safety, flooded roads, stranded family rescue, or packing a 72-hour Go-Bag.\n\n` +
-          `What's happening around you right now, or which topic would you like to check?`;
+          `• **Keselamatan Elektrik, Memandu & Beg 72 Jam:** Suis utama TNB, laluan selamat, cuaca, dan bacaan IPU.\n\n` +
+          `Pilih topik pantas di bawah atau taip situasi anda dengan lebih lanjut.`
+        : `I'm here to help you in **${locName}** (${weatherDesc.toLowerCase()}, ${tempVal}, IPU ${ipuVal}).\n\n` +
+          `Tell me what you need — I can help right away with:\n\n` +
+          `• **Active Flood & Rescue Steps:** Immediate actions if water is rising, someone is stuck, or you need MERS 999 / Bomba 994.\n` +
+          `• **Nearest Safe Shelter:** Directions and space at **${shelterName}** (${shelterDist} km away, ~${shelterWalk} min walk).\n` +
+          `• **Power, Driving, Weather & Go-Bag:** Main breaker safety (TNB 15454), flooded road limits, live IPU, and 72-hour checklists.\n\n` +
+          `Tap a quick topic below or tell me more about what you need.`;
 
       const pills: ChatActionPill[] = riskLevel === 'danger'
         ? [
@@ -1021,9 +1033,9 @@ export function buildEnrichedTriageReply(
 
 export function detectTriageIntent(text: string): 'pack' | 'drive' | 'power' | 'trapped' | null {
   const intent = detectDetailedIntent(text);
+  if (intent === 'active-flood' || intent.startsWith('trapped') || intent === 'shelter' || intent === 'shelter-route') return 'trapped';
   if (intent.startsWith('power')) return 'power';
   if (intent.startsWith('drive')) return 'drive';
   if (intent.startsWith('pack')) return 'pack';
-  if (intent.startsWith('trapped') || intent === 'shelter' || intent === 'shelter-route') return 'trapped';
   return null;
 }
